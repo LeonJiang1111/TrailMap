@@ -1,0 +1,71 @@
+martin_dem_url = ""                  # 可选：自建 Martin Terrain RGB 回退地址，空=禁用远程 DEM
+data_dir = ""                     # 本地 mbtiles 地图目录（设置中可选择），空=自动探测
+fonts_dir = ""
+default_map = ""                     # 默认底图 id，空=列表第一个
+favorites_dir = ""               # 收藏线路目录，空=默认 用户文稿目录/trailmap（自动创建）
+
+[proxy]
+  enabled = true
+  url = "http://127.0.0.1:7890"
+
+[online]
+  [online.osm]
+    enabled = true
+    needs_proxy = true
+  [online.opentopomap]
+    enabled = true
+    needs_proxy = true
+  [online.esri_imagery]
+    enabled = true
+    needs_proxy = false
+  [online.openfreemap]
+    enabled = true
+    needs_proxy = false
+
+[export]
+  default_zoom = 13
+  pad_km = 3.0
+
+[points]
+  enabled_types = ["start", "finish", "checkpoint", "aid", "guide", "marshal", "hazard", "alert", "rescue", "toilet"]
+  icon_style = false            # 地图上是否用类型图标显示点位（false = 彩色圆点）
+  icon_size = 1.0               # 点位图标大小倍率（0.5–2.0，1.0=原始大小）
+  icon_opacity = 1.0            # 点位图标透明度（0.1–1.0，1.0=不透明）
+
+[ui]
+  point_labels = "auto"             # 标记点位名称：auto 智能避让 / hide 不显示 / force 强制全显示
+  overlap_offset = false            # 线路重叠偏移开关
+  overlap_direction = "alternate"   # alternate 左右交替 / left 全部向左 / right 全部向右
+  overlap_px = 4.0                  # 相邻重叠线路屏幕间距（3–10 px）
+profile_opacity = 0.75 # 爬升图背景透明度（0.1–1.0，1.0=不透明）
+panel_opacity = 0.7    # 详情面板背景透明度（0.1–1.0）
+
+[cache]
+  online_tiles_mb = 64
+
+[analysis]
+  resample_m = 25        # 轨迹重采样距离（米）
+  interp = "bilinear"    # DEM 插值方式：bilinear / nearest
+  min_climb_m = 3        # 最小有效爬升阈值（米）
+  min_descent_m = 3      # 最小有效下降阈值（米）
+  hysteresis_m = 5       # 滞回缓冲阈值（米）
+  apply_scope = "dem"    # 参数生效场景：never 不生效 / dem 仅本地高程 / original 仅原始轨迹 / always 一直有效
+
+[time]                   # 用时分析（V1 模型）参数
+  climb_factor = 1       # 爬升折算：每 100m 爬升 = 1 km-effort
+  descent_factor = 0.30  # 下降折算系数 c_d
+  t1 = 1.00              # 技术等级系数 K（T1–T4）
+  t2 = 1.10
+  t3 = 1.30
+  t4 = 1.50
+  elite_fatigue = 0.20   # 精英疲劳参数 a_e
+  cutoff_fatigue = 0.50  # 关门疲劳参数 a_c
+  mass_fatigue = 0.40    # 大众疲劳参数 a_m（计划组权重）
+  elite_pace = 4.0       # 精英基准配速（分钟/km-effort，精英组始终按此计算）
+
+[window]
+  width = 1280
+  height = 864
+  center_lat = 24.61381087062348
+  center_lng = 112.13791858792797
+  zoom = 10.61728234853145

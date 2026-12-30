@@ -1,0 +1,8 @@
+.DS_Store
+*.mbtiles
+/src/fonts/
+trail_map.toml
+_demo/
+.task/
+/src/bin/
+/src/build/darwin/icons.icns

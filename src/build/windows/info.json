@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "0.38.3",
+		"product_version": "0.38.3"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "0.38.3",
+			"ProductVersion": "0.38.3",
+			"CompanyName": "TrailMap",
+			"FileDescription": "越野跑线路地图",
+			"LegalCopyright": "Copyright © 2026 TrailMap contributors",
+			"ProductName": "TrailMap 越野跑线路地图",
+			"Comments": "离线越野跑线路地图 / 轨迹编辑 / 爬升与用时分析"
+		}
+	}
+}

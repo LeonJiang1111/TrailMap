@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TrailMap 越野跑线路地图</title>
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="topbar">
+    <button id="btn-open" class="btn">打开文件</button>
+    <button id="btn-clear" class="btn" title="清除全部未图钉的线路（含缓存）；📌图钉组保留">清除线路</button>
+    <button id="btn-settings" class="btn">设置</button>
+    <button id="btn-export" class="btn">导出图片</button>
+    <button id="btn-export-tracks" class="btn" title="勾选全部线路子项合并导出为一个 KML/GPX/KMZ 文件">导出线路</button>
+    <label class="tb-label" for="map-select">地图</label>
+    <select id="map-select" class="map-select"></select>
+    <label class="tb-label" for="point-labels">标记点位名称</label>
+    <select id="point-labels" class="map-select" title="点位名称文字的显示方式：智能显示=自动避让（密集时部分隐藏）；不显示=隐藏全部点位名称；强制全显示=全部画出（可能重叠）">
+      <option value="auto" selected>智能显示</option>
+      <option value="hide">不显示</option>
+      <option value="force">强制全显示</option>
+    </select>
+    <label class="tb-check" title="轨迹爬升图是屏幕覆盖层，不会包含在导出的 PNG 中">
+      <input type="checkbox" id="show-profile">爬升图
+    </label>
+    <label class="tb-check" title="用本地 DEM 高程替换轨迹原始高程（内存生效，不改文件）">
+      <input type="checkbox" id="use-dem-ele">本地高程
+    </label>
+    <label class="tb-check" title="重叠/重合的线路按屏幕偏移分开显示（方向与距离在设置中调整）">
+      <input type="checkbox" id="overlap-offset">线路重叠偏移
+    </label>
+    <input type="file" id="file-input" accept=".kml,.gpx,.kmz" multiple style="display:none">
+  </header>
+  <div id="main">
+    <aside id="sidebar">
+      <div id="sidebar-header">
+        <div id="sidebar-tabs">
+          <button id="tab-btn-tracks" class="sidebar-tab active">线路列表</button>
+          <button id="tab-btn-favs" class="sidebar-tab">收藏线路</button>
+        </div>
+        <button id="btn-collapse" class="btn btn-small" title="折叠/展开">«</button>
+      </div>
+      <div id="tab-tracks">
+        <div id="sidebar-drop-hint">松开以加载轨迹</div>
+        <ul id="track-list"></ul>
+        <div id="track-empty" class="track-empty">未加载线路</div>
+      </div>
+      <div id="tab-favs" hidden>
+        <div id="fav-toolbar">
+          <span id="fav-dir" class="hint" title=""></span>
+          <button id="fav-newdir" class="btn btn-small" title="新建目录（收藏根目录）">➕</button>
+          <button id="fav-refresh" class="btn btn-small" title="重新读取收藏目录">🔄</button>
+          <button id="fav-open-dir" class="btn btn-small" title="在系统中打开目录（macOS 访达 / Windows 资源管理器）">📂</button>
+        </div>
+        <div id="fav-tree"></div>
+      </div>
+      <div id="sidebar-resize" title="拖拽调整侧栏宽度"></div>
+    </aside>
+    <div id="map">
+      <div id="map-legend" hidden></div>
+      <div id="info-panels"></div>
+      <div id="map-pick-bar" hidden><span id="map-pick-hint">地图选点中：点击地图添加点位（可连续添加），ESC 或按钮退出</span><button id="map-pick-exit" class="btn btn-small">退出选点</button></div>
+      <div id="profile-bar" hidden><canvas id="profile-canvas"></canvas><button id="profile-close" title="关闭爬升图">×</button></div>
+    </div>
+  </div>
+  <footer id="statusbar">
+    <span id="status">初始化…</span>
+  </footer>
+  <!-- 导出面板 -->
+  <div id="export-panel" class="overlay" hidden>
+    <div class="panel">
+      <h3>导出轨迹图</h3>
+      <div class="panel-row">
+        <label for="export-zoom">层级 z</label>
+        <input id="export-zoom" type="number" min="8" max="18" step="1" value="13">
+      </div>
+      <div class="panel-row">
+        <label for="export-pad-x">左右边框</label>
+        <input id="export-pad-x" type="number" min="0" max="50" step="0.5" value="3">
+        <span class="range-val">公里</span>
+      </div>
+      <div class="panel-row">
+        <label for="export-pad-y">上下边框</label>
+        <input id="export-pad-y" type="number" min="0" max="50" step="0.5" value="3">
+        <span class="range-val">公里</span>
+      </div>
+      <div id="export-estimate" class="estimate">—</div>
+      <div id="export-warn" class="warn-text" hidden></div>
+      <p class="hint">导出范围为当前勾选可见轨迹的外接框，向左右/上下各扩展所设公里数，按所选层级离屏分块渲染后拼接为整幅 PNG。</p>
+      <div class="panel-btns">
+        <button id="export-confirm" class="btn btn-primary">开始导出</button>
+        <button id="export-close" class="btn">取消</button>
+      </div>
+    </div>
+  </div>
+  <!-- 设置弹窗 -->
+  <div id="settings-modal" class="overlay" hidden>
+    <div class="panel panel-wide">
+      <h3>设置</h3>
+      <div class="panel-row"><span class="hint" style="margin:0;word-break:break-all">配置文件：<span id="set-config-path">--</span></span></div>
+      <div class="panel-row"><span class="hint" style="margin:0;word-break:break-all">会话缓存：<span id="set-session-path">--</span></span></div>
+      <div class="edit-table-wrap settings-scroll">
+        <div class="panel-row">
+          <label for="set-proxy-enabled">启用代理</label>
+          <input type="checkbox" id="set-proxy-enabled">
+          <input type="text" id="set-proxy-url" placeholder="http://127.0.0.1:7890 或 socks5://…" style="flex:1">
+        </div>
+        <div class="panel-row">
+          <label>在线地图源</label>
+          <label class="tb-check" style="color:#334"><input type="checkbox" id="set-src-osm"> OSM 标准图</label>
+          <label class="tb-check" style="color:#334"><input type="checkbox" id="set-src-otm"> OpenTopoMap</label>
+          <label class="tb-check" style="color:#334"><input type="checkbox" id="set-src-esri"> Esri 影像</label>
+          <label class="tb-check" style="color:#334"><input type="checkbox" id="set-src-ofm"> OpenFreeMap</label>
+        </div>
+        <div class="panel-row">
+          <label for="set-map-dir" title="软件扫描该目录下的 *.mbtiles 作为离线底图（含 terrain-rgb 高程）">本地 mbtiles 地图目录</label>
+          <input type="text" id="set-map-dir" readonly placeholder="默认：自动探测（可执行文件/工作目录）" style="flex:1">
+          <button id="set-map-dir-pick" class="btn">选择…</button>
+          <button id="set-map-dir-auto" class="btn" title="清空后恢复自动探测（可执行文件/工作目录下的 *.mbtiles）">自动</button>
+        </div>
+        <div class="panel-row"><span class="hint" style="margin:0">保存后立即重扫目录、刷新底图列表，无需重启；目录内无 terrain-rgb 高程时回退 TOML 中 martin_dem_url（可选）</span></div>
+        <div class="panel-row">
+          <label for="set-default-map">默认底图</label>
+          <select id="set-default-map" class="map-select" style="color:#223;background:#f0f3f7;border-color:#ccd4dd"></select>
+          <span class="hint" style="margin:0">下次启动生效</span>
+        </div>
+        <div class="panel-row">
+          <label for="set-export-zoom">导出默认层级</label>
+          <input type="number" id="set-export-zoom" min="8" max="18" step="1">
+          <label for="set-export-pad">边框(公里)</label>
+          <input type="number" id="set-export-pad" min="0" max="50" step="0.5">
+        </div>
+        <div class="panel-row">
+          <label for="set-point-labels">标记点位名称</label>
+          <select id="set-point-labels">
+            <option value="auto">智能显示</option>
+            <option value="hide">不显示</option>
+            <option value="force">强制全显示</option>
+          </select>
+        </div>
+        <div class="panel-row">
+          <span class="hint" style="margin:0">点位名称文字的显示方式。智能显示：自动避让，点位过于密集时部分标记文字会被隐藏；不显示：隐藏全部点位名称文字（点位本身仍显示）；强制全显示：全部点位的名称文字都画出，但可能互相重叠。此选项为下次启动的默认值，如需立即生效，请在顶部菜单栏的「标记点位名称」中切换。</span>
+        </div>
+        <div class="panel-row">
+          <label for="set-photo-thumbs" title="开启：带照片的点位显示缩略图；关闭：统一显示 📷 图标（点击查看照片照常）">包含照片时，在地图上显示照片缩略图</label>
+          <input type="checkbox" id="set-photo-thumbs">
+        </div>
+        <div class="panel-row">
+          <label for="set-overlap-direction" title="重叠线路的屏幕偏移方向">重叠偏移方向</label>
+          <select id="set-overlap-direction" class="map-select" style="color:#223;background:#f0f3f7;border-color:#ccd4dd">
+            <option value="alternate">左右交替</option>
+            <option value="left">全部向左</option>
+            <option value="right">全部向右</option>
+          </select>
+          <label for="set-overlap-px" title="相邻重叠线路的屏幕间距" style="flex:0 0 auto">距离</label>
+          <input type="number" id="set-overlap-px" min="3" max="10" step="0.5">
+          <span class="hint" style="margin:0">px（3–10），保存立即重绘</span>
+        </div>
+        <div class="panel-row">
+          <label for="set-cache-mb">在线瓦片缓存</label>
+          <input type="number" id="set-cache-mb" min="8" max="1024" step="8">
+          <span class="hint" style="margin:0">MB，即时生效</span>
+        </div>
+        <div class="panel-row">
+          <label for="set-fav-dir" title="收藏线路保存/读取的目录；空=默认 文稿/trailmap（自动创建）">收藏线路目录</label>
+          <input type="text" id="set-fav-dir" readonly placeholder="默认：文稿/trailmap" style="flex:1">
+          <button id="set-fav-pick" class="btn">选择…</button>
+        </div>
+        <div class="panel-row"><span class="hint" style="margin:0">修改目录后立即刷新收藏树，不迁移旧目录文件</span></div>
+        <div class="panel-row"><label style="font-weight:600" title="点位属性写进 GPX 的 <type>，也可用于地图图标">点位属性(type)</label><span class="hint" style="margin:0">勾选的类型会出现在点位编辑下拉中（已勾选 <span id="set-ptype-count">0</span>/25）</span></div>
+        <div class="pty-grid" id="set-ptype-grid"></div>
+        <div class="panel-row">
+          <label for="set-icon-style" title="开启：点位用类型图标显示（颜色沿用「标记点位」前的线路色）；关闭：沿用彩色圆点。默认关闭">启用点位图标</label>
+          <input type="checkbox" id="set-icon-style">
+        </div>
+        <div class="panel-row">
+          <label for="set-icon-size" title="点位图标大小倍率，1.0 为原始大小（图标高度约 34px × 倍率）">图标大小</label>
+          <input type="number" id="set-icon-size" min="0.5" max="2" step="0.1" title="点位图标大小倍率，1.0 为原始大小（图标高度约 34px × 倍率）">
+          <span class="hint" style="margin:0">0.5–2.0 倍，保存立即生效</span>
+        </div>
+        <div class="panel-row">
+          <label for="set-icon-opacity" title="点位图标透明度，1.0 为不透明">图标透明度</label>
+          <input type="number" id="set-icon-opacity" min="0.1" max="1" step="0.05" title="点位图标透明度，1.0 为不透明">
+          <span class="hint" style="margin:0">0.1–1.0，保存立即生效</span>
+        </div>
+        <div class="panel-row">
+          <span class="hint" style="margin:0;flex:1">如果点位缺少属性，点位将使用默认图标
+            <span class="pty-ico pty-ico-inline" id="set-default-ico" title="默认图标（不可在「点位属性(type)」中勾选）"></span>
+          </span>
+        </div>
+        <div class="panel-row">
+          <span class="hint" style="margin:0;flex:1">已经选择的图标，如果取消勾选，编辑点位属性(type)时将不能再选择该类型。但之前已经编辑了的点位保留原值不会调整。</span>
+          <button id="set-ptype-default" class="btn" title="恢复默认勾选的 10 个类型">恢复默认</button>
+        </div>
+        <div class="panel-row">
+          <label for="set-profile-opacity" title="爬升图底部长条背景透明度，1.0 为不透明黑色">爬升图背景透明度</label>
+          <input type="number" id="set-profile-opacity" min="0.1" max="1" step="0.05" title="爬升图底部长条背景透明度，1.0 为不透明黑色">
+          <span class="hint" style="margin:0">0.1–1.0，1.0=不透明</span>
+        </div>
+        <div class="panel-row">
+          <label for="set-panel-opacity" title="详情信息面板背景透明度，1.0 为不透明黑色">详情面板背景透明度</label>
+          <input type="number" id="set-panel-opacity" min="0.1" max="1" step="0.05" title="详情信息面板背景透明度，1.0 为不透明黑色">
+          <span class="hint" style="margin:0">0.1–1.0</span>
+        </div>
+        <div class="panel-row"><label style="font-weight:600">爬升统计参数</label><span class="hint" style="margin:0">保存后即时重算</span></div>
+        <div class="panel-row">
+          <label for="set-resample" title="按 WGS84 水平距离等间距重采样轨迹，值越大剖面越平滑">重采样距离</label>
+          <input type="number" id="set-resample" min="1" max="500" step="1" title="按 WGS84 水平距离等间距重采样轨迹，值越大剖面越平滑">
+          <span class="hint" style="margin:0">米（1–500），越大越平滑</span>
+        </div>
+        <div class="panel-row">
+          <label for="set-interp">DEM 插值方式</label>
+          <select id="set-interp" class="map-select" style="color:#223;background:#f0f3f7;border-color:#ccd4dd">
+            <option value="bilinear">bilinear（双线性）</option>
+            <option value="nearest">nearest（最近邻）</option>
+          </select>
+        </div>
+        <div class="panel-row">
+          <label for="set-min-climb" title="一段爬升累计达到该值才计入">最小爬升阈值</label>
+          <input type="number" id="set-min-climb" min="0.5" max="100" step="0.5" title="一段爬升累计达到该值才计入">
+          <span class="hint" style="margin:0">米</span>
+        </div>
+        <div class="panel-row">
+          <label for="set-min-descent" title="一段下降累计达到该值才计入">最小下降阈值</label>
+          <input type="number" id="set-min-descent" min="0.5" max="100" step="0.5" title="一段下降累计达到该值才计入">
+          <span class="hint" style="margin:0">米</span>
+        </div>
+        <div class="panel-row">
+          <label for="set-apply-scope" title="重采样+滞回滤波管线的应用范围；「本地高程」开关决定高程数据源">参数生效场景</label>
+          <select id="set-apply-scope" class="map-select" style="color:#223;background:#f0f3f7;border-color:#ccd4dd" title="重采样+滞回滤波管线的应用范围；「本地高程」开关决定高程数据源">
+            <option value="never">不生效（两端都简单累加）</option>
+            <option value="dem">仅本地高程有效</option>
+            <option value="original">仅原始轨迹有效</option>
+            <option value="always">一直有效</option>
+          </select>
+        </div>
+        <div class="panel-row">
+          <label for="set-hysteresis" title="方向反转需超过该幅度才确认，过滤噪声抖动">滞回缓冲阈值</label>
+          <input type="number" id="set-hysteresis" min="1" max="100" step="0.5" title="方向反转需超过该幅度才确认，过滤噪声抖动">
+          <span class="hint" style="margin:0">米，过滤噪声</span>
+        </div>
+        <div class="panel-row"><label style="font-weight:600">时间计算参数（用时分析 V1 模型）</label><span class="hint" style="margin:0">保存即生效</span></div>
+        <div class="panel-row">
+          <label for="set-t-climb" title="每 100 米爬升折算的等效公里数">爬升折算</label>
+          <input type="number" id="set-t-climb" min="0" max="5" step="0.1" title="每 100 米爬升折算的等效公里数">
+          <span class="hint" style="margin:0">100m=1km-effort</span>
+          <label for="set-t-descent" title="下降折算系数 c_d：每 100 米下降折算的等效公里数">下降折算系数</label>
+          <input type="number" id="set-t-descent" min="0" max="2" step="0.05" title="下降折算系数 c_d：每 100 米下降折算的等效公里数">
+        </div>
+        <div class="panel-row">
+          <label title="技术等级难度系数 K，只对标记的技术路段加权">技术难度系数</label>
+          <span class="hint" style="margin:0">T1</span><input type="number" id="set-t1" min="1" max="3" step="0.05" style="width:60px" title="T1 容易通过">
+          <span class="hint" style="margin:0">T2</span><input type="number" id="set-t2" min="1" max="3" step="0.05" style="width:60px" title="T2 普通山径">
+          <span class="hint" style="margin:0">T3</span><input type="number" id="set-t3" min="1" max="3" step="0.05" style="width:60px" title="T3 连续石阶/较陡山径">
+          <span class="hint" style="margin:0">T4</span><input type="number" id="set-t4" min="1" max="3" step="0.05" style="width:60px" title="T4 高技术要求">
+        </div>
+        <div class="panel-row">
+          <label for="set-t-elite-fatigue" title="精英疲劳曲线参数：F = 1 + a×x²，x 为分段中点的全程工作量进度">精英疲劳参数</label>
+          <input type="number" id="set-t-elite-fatigue" min="0" max="2" step="0.05" title="精英疲劳曲线参数：F = 1 + a×x²，x 为分段中点的全程工作量进度">
+          <label for="set-t-cutoff-fatigue" title="关门疲劳曲线参数（比精英更强的后程修正，生成保守的关门分配）">关门疲劳参数</label>
+          <input type="number" id="set-t-cutoff-fatigue" min="0" max="2" step="0.05" title="关门疲劳曲线参数（比精英更强的后程修正，生成保守的关门分配）">
+          <label for="set-t-mass-fatigue" title="大众疲劳曲线参数：计划组权重 Wm = E′×(1 + a×x²)，用于把计划总用时分配到各分段">大众疲劳参数</label>
+          <input type="number" id="set-t-mass-fatigue" min="0" max="2" step="0.05" title="大众疲劳曲线参数：计划组权重 Wm = E′×(1 + a×x²)，用于把计划总用时分配到各分段">
+        </div>
+        <div class="panel-row">
+          <label for="set-t-elite-pace" title="分钟/km-effort；精英组始终按此配速计算">精英基准配速</label>
+          <input type="number" id="set-t-elite-pace" min="1" max="30" step="0.1" title="分钟/km-effort；精英组始终按此配速计算">
+          <span class="hint" style="margin:0">分钟/km-effort，精英组始终生效</span>
+        </div>
+      </div>
+      <div class="panel-btns">
+        <button id="set-save" class="btn btn-primary">保存</button>
+        <button id="set-cancel" class="btn">取消</button>
+      </div>
+    </div>
+  </div>
+  <!-- 用时分析弹窗 -->
+  <div id="time-modal" class="overlay" hidden>
+    <div class="panel panel-wide" id="time-panel">
+      <h3 id="time-title">用时分析</h3>
+      <div class="edit-table-wrap time-table-wrap">
+        <table class="edit-table" id="time-table">
+          <thead><tr><th>点位</th><th>分段距离(公里)</th><th>等效距离(公里)</th><th>分段爬升(米)</th><th>分段下降(米)</th><th>技术路段(公里)</th><th>技术难度</th><th>精英用时</th><th>最长用时</th><th>计划用时</th><th>精英通过</th><th>最晚通过</th><th>计划通过</th></tr></thead>
+          <tbody id="time-tbody"></tbody>
+        </table>
+      </div>
+      <div class="panel-row" style="margin-top:8px">
+        <label title="将累计用时换算为钟表时间">比赛开始时间</label>
+        <input type="number" id="time-start-h" min="0" max="23" step="1" style="width:52px"> 时
+        <input type="number" id="time-start-m" min="0" max="59" step="1" style="width:52px"> 分
+      </div>
+      <div class="panel-row" style="flex-wrap:wrap;gap:6px 14px">
+        <label title="可空；填写后按大众疲劳权重分配各段计划用时（计划总分钟×Wmᵢ/ΣWm），并换算计划通过时间">计划用时</label>
+        <input type="number" id="time-plan-h" min="0" max="99" step="1" style="width:52px" placeholder="可空"> 时
+        <input type="number" id="time-plan-m" min="0" max="59" step="1" style="width:52px" placeholder="可空"> 分
+        <label title="全程关门总时长，按比例分配到各分段（最长组）" style="flex:0 0 auto">比赛总关门时长</label>
+        <input type="number" id="time-cutoff-h" min="0" max="99" step="1" style="width:52px"> 时
+        <input type="number" id="time-cutoff-m" min="0" max="59" step="1" style="width:52px"> 分
+      </div>
+      <div class="panel-btns">
+        <button id="time-calc" class="btn btn-primary">计算</button>
+        <button id="time-copy" class="btn">复制内容</button>
+        <button id="time-gantt" class="btn" title="根据当前计算结果生成自包含 HTML 甘特图及同版式 PNG 截图">生成甘特图</button>
+        <button id="time-export" class="btn">导出 Excel</button>
+        <button id="time-close" class="btn">关闭</button>
+      </div>
+      <div class="modal-resize" id="time-resize" title="拖拽调整大小"></div>
+    </div>
+  </div>
+  <!-- 轨迹分析弹窗 -->
+  <div id="analysis-modal" class="overlay" hidden>
+    <div class="panel panel-wide" id="analysis-panel">
+      <h3 id="analysis-title">轨迹分析</h3>
+      <div class="edit-table-wrap">
+        <table class="edit-table" id="analysis-table">
+          <thead><tr><th>点位</th><th>海拔(m)</th><th>分段距离(公里)</th><th>累计距离(公里)</th><th>分段爬升(米)</th><th>分段下降(米)</th><th>累计爬升(米)</th><th>累计下降(米)</th></tr></thead>
+          <tbody id="analysis-tbody"></tbody>
+        </table>
+      </div>
+      <div class="analysis-profile-wrap" id="analysis-profile-wrap">
+        <canvas id="analysis-profile-canvas"></canvas>
+      </div>
+      <div class="panel-btns">
+        <button id="analysis-copy" class="btn">复制数据</button>
+        <button id="analysis-export" class="btn btn-primary">导出 Excel</button>
+        <button id="analysis-close" class="btn">关闭</button>
+      </div>
+      <div class="modal-resize" id="analysis-resize" title="拖拽调整大小"></div>
+    </div>
+  </div>
+  <!-- 点位编辑弹窗 -->
+  <div id="edit-modal" class="overlay" hidden>
+    <div class="panel panel-wide" id="edit-panel">
+      <h3 id="edit-modal-title">编辑点位</h3>
+      <div id="edit-track-hint" class="hint" hidden>该条目无轨迹线段，可直接编辑坐标</div>
+      <div id="edit-attr-hint" class="hint" hidden></div>
+      <div class="edit-table-wrap">
+        <table class="edit-table">
+          <thead id="edit-thead"></thead>
+          <tbody id="edit-tbody"></tbody>
+        </table>
+      </div>
+      <div class="panel-btns" style="justify-content:flex-start">
+        <button id="edit-add" class="btn">添加点位</button>
+        <button id="edit-map-pick" class="btn" title="进入地图选点模式：点击地图把经纬度加入编辑表，可连续添加" hidden>地图选点添加</button>
+        <button id="edit-photo" class="btn" title="选择照片，读取 EXIF GPS 经纬度；仅导入与轨迹最短距离 ≤50m 的照片点位">从照片中获取点位</button>
+        <label id="edit-photo-bind-wrap" class="tb-check" title="导入照片点位的同时把照片绑定到新点位（与手动 📷 挂接同一机制），保存后地图显示缩略图" hidden>
+          <input type="checkbox" id="edit-photo-bind">同时插入照片
+        </label>
+      </div>
+      <div id="edit-photo-warn" class="warn-text" hidden></div>
+      <div id="edit-warn" class="warn-text" hidden>存在非法输入（经度 -180~180，纬度 -90~90，海拔为数字），请修正红框项</div>
+      <div class="panel-btns">
+        <button id="edit-ok" class="btn btn-primary">确定</button>
+        <button id="edit-cancel" class="btn">取消</button>
+      </div>
+      <div class="modal-resize" id="edit-resize" title="拖拽调整大小"></div>
+    </div>
+  </div>
+  <!-- 新建收藏目录弹窗 -->
+  <div id="fav-newdir-modal" class="overlay" hidden>
+    <div class="panel panel-narrow">
+      <h3 id="fav-newdir-title">新建目录</h3>
+      <div class="panel-row">
+        <label for="fav-newdir-name">目录名</label>
+        <input type="text" id="fav-newdir-name" placeholder="如：赛事2026" style="flex:1">
+      </div>
+      <div id="fav-newdir-warn" class="warn-text" hidden></div>
+      <div class="panel-btns">
+        <button id="fav-newdir-ok" class="btn btn-primary">创建</button>
+        <button id="fav-newdir-cancel" class="btn">取消</button>
+      </div>
+    </div>
+  </div>
+  <!-- 收藏删除确认弹窗 -->
+  <div id="fav-confirm-modal" class="overlay" hidden>
+    <div class="panel panel-narrow">
+      <h3>确认删除</h3>
+      <p id="fav-confirm-text" class="hint" style="white-space:pre-wrap;word-break:break-all"></p>
+      <div class="panel-btns">
+        <button id="fav-confirm-ok" class="btn btn-primary">删除</button>
+        <button id="fav-confirm-cancel" class="btn">取消</button>
+      </div>
+    </div>
+  </div>
+  <!-- 收藏位置选择弹窗 -->
+  <div id="fav-modal" class="overlay" hidden>
+    <div class="panel panel-narrow">
+      <h3 id="fav-modal-title">收藏线路</h3>
+      <p class="hint">选择保存位置（收藏目录内）：</p>
+      <div id="fav-loc-list" class="fav-loc-list"></div>
+      <div class="panel-btns">
+        <button id="fav-cancel" class="btn">取消</button>
+      </div>
+    </div>
+  </div>
+  <!-- 导出格式选择弹窗 -->
+  <div id="fmt-modal" class="overlay" hidden>
+    <div class="panel panel-narrow">
+      <h3 id="fmt-title">导出轨迹</h3>
+      <p class="hint">勾选同组子项，选择导出格式：</p>
+      <div id="fmt-children" class="fmt-children"></div>
+      <div id="fmt-scope" class="fmt-scope" hidden>
+        <label title="与详情面板列出的点位集合一致（properties.tracks 含本线段轨迹名）">
+          <input type="radio" name="fmt-scope" value="own" checked>仅导出归属本线段的点位
+        </label>
+        <label><input type="radio" name="fmt-scope" value="all">导出所有点位</label>
+      </div>
+      <div class="panel-btns" style="justify-content:center">
+        <button id="fmt-kml" class="btn btn-primary">KML</button>
+        <button id="fmt-gpx" class="btn btn-primary">GPX</button>
+        <button id="fmt-kmz" class="btn btn-primary" title="含照片的点位导出为 KMZ（照片打包进 files/）" hidden>KMZ</button>
+        <button id="fmt-cancel" class="btn">取消</button>
+      </div>
+    </div>
+  </div>
+  <!-- 条目样式设置弹窗 -->
+  <div id="style-modal" class="overlay" hidden>
+    <div class="panel">
+      <h3 id="style-modal-title">名称及样式设置</h3>
+      <div class="panel-row"><label for="style-name">线段名称</label><input type="text" id="style-name" placeholder="留空则保持原名"></div>
+      <div class="panel-row"><label for="style-color">轨迹颜色</label><input type="color" id="style-color"></div>
+      <div class="panel-row"><label for="style-line-style">线段风格</label>
+        <select id="style-line-style">
+          <option value="solid">实线</option>
+          <option value="dashed">虚线</option>
+          <option value="points">只显示定位点</option>
+          <option value="arrows">实线带方向箭头</option>
+          <option value="dasharrows">虚线带方向箭头</option>
+        </select>
+      </div>
+      <div class="panel-row"><label for="style-mileage-interval">里程标记</label>
+        <select id="style-mileage-interval">
+          <option value="0" selected>不显示</option>
+          <option value="0.1">0.1 公里</option>
+          <option value="0.5">0.5 公里</option>
+          <option value="1">1 公里</option>
+          <option value="5">5 公里</option>
+          <option value="10">10 公里</option>
+        </select>
+      </div>
+      <div class="panel-row"><label for="style-label-color">点位颜色</label><input type="color" id="style-label-color"><span class="hint">（圆点或图标+字体的颜色）</span></div>
+      <div class="panel-row"><label for="style-icon-default-color">图标使用默认色</label><input type="checkbox" id="style-icon-default-color"><span class="hint">（勾选后各类型图标固定为设置中的默认色，不随点位颜色变化）</span></div>
+      <div class="panel-row"><label for="style-marker-color">里程颜色（圆点+字体）</label><input type="color" id="style-marker-color"></div>
+      <div class="panel-row">
+        <label for="style-line-width">轨迹粗细</label>
+        <input type="range" id="style-line-width" min="1" max="10" step="0.5">
+        <span id="style-line-width-val" class="range-val"></span>
+      </div>
+      <div class="panel-row">
+        <label for="style-line-opacity">轨迹透明度</label>
+        <input type="range" id="style-line-opacity" min="0.1" max="1" step="0.05">
+        <span id="style-line-opacity-val" class="range-val"></span>
+      </div>
+      <div class="panel-row"><label for="style-label-size">点位字体大小</label><input type="number" id="style-label-size" min="8" max="24" step="1"></div>
+      <div class="panel-row"><label for="style-marker-size">里程字体大小</label><input type="number" id="style-marker-size" min="8" max="24" step="1"></div>
+      <p class="hint">修改即时在地图上预览；「取消」恢复打开前的样式。</p>
+      <div class="panel-btns">
+        <button id="style-default" class="btn">恢复默认</button>
+        <button id="style-ok" class="btn btn-primary">确定</button>
+        <button id="style-cancel-btn" class="btn">取消</button>
+      </div>
+    </div>
+  </div>
+  <!-- 照片查看浮层 -->
+  <div id="photo-view-modal" class="overlay" hidden>
+    <div class="panel" id="photo-view-panel">
+      <h3 id="photo-view-title">照片</h3>
+      <div id="photo-view-body"><img id="photo-view-img" alt=""></div>
+      <div class="panel-btns">
+        <button id="photo-view-rotate" class="btn">旋转 90°</button>
+        <button id="photo-view-close" class="btn">关闭</button>
+      </div>
+    </div>
+  </div>
+  <!-- 导出线路对话框（v1.13.0 全局导出：全部组子项勾选 + 线段重命名 + 合并单文件） -->
+  <div id="export-tracks-modal" class="overlay" hidden>
+    <div class="panel" id="export-tracks-panel">
+      <h3>导出线路</h3>
+      <p class="hint">勾选要导出的子项（合并为一个文件；线段子项只含轨迹线、标记点位子项只含点位；线段可重命名，留空回退原名）：</p>
+      <div id="export-tracks-list" class="exp-list"></div>
+      <div class="panel-btns">
+        <button id="exp-kml" class="btn btn-primary">KML</button>
+        <button id="exp-gpx" class="btn btn-primary">GPX</button>
+        <button id="exp-kmz" class="btn btn-primary" title="含照片的点位导出为 KMZ（照片打包进 files/）" hidden>KMZ</button>
+        <button id="exp-cancel" class="btn">取消</button>
+      </div>
+      <div class="modal-resize" id="export-tracks-resize" title="拖拽调整大小"></div>
+    </div>
+  </div>
+  <!-- 导出进度模态 -->
+  <div id="export-modal" class="overlay" hidden>
+    <div class="panel">
+      <h3>导出中</h3>
+      <div id="export-progress-text" class="estimate">正在导出…</div>
+      <progress id="export-progress-bar" max="1" value="0"></progress>
+      <div class="panel-btns">
+        <button id="export-abort" class="btn">取消</button>
+      </div>
+    </div>
+  </div>
+  <script src="vendor/maplibre-gl.js"></script>
+  <script src="gantt.js"></script>
+  <script type="module" src="v3-bridge.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# Wails v3 项目构建配置
+version: '3'
+
+info:
+  companyName: "TrailMap"
+  productName: "TrailMap"
+  productIdentifier: "com.leon.trailmap"
+  description: "越野跑线路地图"
+  copyright: "Copyright © 2026 TrailMap contributors"
+  comments: "越野跑线路地图 / 轨迹编辑 / 爬升与用时分析"
+  version: "0.38.3"

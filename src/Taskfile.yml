@@ -1,0 +1,62 @@
+version: '3'
+
+# Wails v3 构建任务（前端为纯静态资源，直接嵌入二进制，无需 npm 构建步骤）。
+vars:
+  APP_NAME: "trail_map"
+  BIN_DIR: "bin"
+
+tasks:
+  generate:icons:
+    summary: 从 build/appicon.png 生成 macOS icons.icns
+    sources:
+      - build/appicon.png
+    generates:
+      - build/darwin/icons.icns
+    cmds:
+      - wails3 generate icons -input build/appicon.png -macfilename build/darwin/icons.icns
+
+  build:
+    summary: 构建并签名 macOS .app（release，-tags production）
+    deps:
+      - generate:icons
+    cmds:
+      - task: create:app:bundle
+      - go build -tags production -trimpath -buildvcs=false -ldflags="-w -s" -o "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS/{{.APP_NAME}}"
+      - xattr -cr "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+      - codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+
+  build:windows:
+    summary: 交叉编译 Windows exe（CGO_ENABLED=0，GUI 子系统，嵌入图标/清单）
+    deps:
+      - generate:icons
+    cmds:
+      - wails3 generate syso -arch amd64 -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out wails_windows_amd64.syso
+      - CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o "{{.BIN_DIR}}/{{.APP_NAME}}.exe"
+      - rm -f wails_windows_amd64.syso
+
+  build:all:
+    summary: 编译 macOS .app + Windows .exe（提交前必跑）
+    cmds:
+      - task: build
+      - task: build:windows
+
+  package:
+    summary: 兼容入口：构建并签名 macOS .app
+    cmds:
+      - task: build
+
+  create:app:bundle:
+    summary: 创建 .app 目录并复制资源
+    cmds:
+      - rm -rf -- "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+      - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
+      - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
+      - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
+      - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Info.plist"
+
+  run:
+    summary: 构建并运行 macOS .app
+    deps:
+      - build
+    cmds:
+      - open "{{.BIN_DIR}}/{{.APP_NAME}}.app"
