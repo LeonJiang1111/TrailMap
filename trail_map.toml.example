@@ -39,6 +39,7 @@ favorites_dir = ""               # 收藏线路目录，空=默认 用户文稿�
   overlap_px = 4.0                  # 相邻重叠线路屏幕间距（3–10 px）
 profile_opacity = 0.75 # 爬升图背景透明度（0.1–1.0，1.0=不透明）
 panel_opacity = 0.7    # 详情面板背景透明度（0.1–1.0）
+check_updates = true   # 启动时检查 GitHub 新版本（每天最多一次，失败不提示）
 
 [cache]
   online_tiles_mb = 64

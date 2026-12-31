@@ -2620,6 +2620,7 @@ function populateMapSelect() {
         }
       }
       appConfig = cfg.config || null;
+      if (appConfig && appConfig.ui && appConfig.ui.checkUpdates !== false) checkForUpdates(false);
       appConfigPath = cfg.configPath || ''; // 配置文件路径（设置弹窗展示，便于排查保存问题）
       appSessionPath = cfg.sessionPath || ''; // 会话缓存路径（视图/底图/窗口尺寸）
       // 照片缩略图开关（缺省=开启，兼容旧配置无此键）
@@ -6577,6 +6578,7 @@ function fillSettingsModal() {
   setSelectValue(document.getElementById('set-point-labels'), c.ui.pointLabels || 'auto');
   // 照片缩略图开关（缺省=开启，兼容旧配置无此键）
   document.getElementById('set-photo-thumbs').checked = c.ui.photoThumbs !== false;
+  document.getElementById('set-check-updates').checked = c.ui.checkUpdates !== false;
   document.getElementById('set-overlap-direction').value = c.ui.overlapDirection || 'alternate';
   document.getElementById('set-overlap-px').value = c.ui.overlapPx || 4;
   document.getElementById('set-cache-mb').value = c.cache.onlineTilesMB;
@@ -6688,6 +6690,7 @@ document.getElementById('set-save').addEventListener('click', async () => {
   c.export.padKm = parseFloat(document.getElementById('set-export-pad').value) || 0;
   c.ui.pointLabels = document.getElementById('set-point-labels').value || 'auto';
   c.ui.photoThumbs = document.getElementById('set-photo-thumbs').checked; // 照片缩略图开关
+  c.ui.checkUpdates = document.getElementById('set-check-updates').checked;
   const photoThumbsChanged = photoThumbsEnabled !== c.ui.photoThumbs;
   // 重叠偏移方向/距离（校验 3–10px；保存立即重绘）
   const oDir = document.getElementById('set-overlap-direction').value;
@@ -6795,6 +6798,8 @@ document.getElementById('set-save').addEventListener('click', async () => {
     }
     // 在线源开关/地图目录变更即时生效：重新拉取地图列表
     await refreshMapList();
+    if (c.ui.checkUpdates) checkForUpdates(true);
+    else document.getElementById('update-available').hidden = true;
     if (mapDirChanged && !mapsList.some(m => m.group === 'local')) {
       setStatus('地图目录已切换，但该目录下未发现可用的矢量 mbtiles 底图', 'warn');
     }
@@ -6845,3 +6850,93 @@ async function refreshMapList() {
     applyBase('');
   }
 }
+
+// ==================== GitHub 更新检查与手动升级 ====================
+let updateState = null;
+const UPDATE_CHECK_KEY = 'trailmap:lastUpdateCheck';
+
+async function checkForUpdates(force) {
+  if (!window.go || !window.go.main || !window.go.main.App || !window.go.main.App.CheckForUpdate) return;
+  if (!force && appConfig && appConfig.ui && appConfig.ui.checkUpdates === false) return;
+  if (!force) {
+    try {
+      const last = Number(localStorage.getItem(UPDATE_CHECK_KEY) || 0);
+      if (last && Date.now() - last < 24 * 60 * 60 * 1000) return;
+    } catch (_) {}
+  }
+  try {
+    const raw = await window.go.main.App.CheckForUpdate();
+    const info = JSON.parse(raw);
+    try { localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now())); } catch (_) {}
+    if (!info.available) return;
+    updateState = info;
+    const btn = document.getElementById('update-available');
+    btn.hidden = false;
+    btn.title = `可升级 ${updateState.latestVersion}`;
+    btn.setAttribute('aria-label', btn.title);
+  } catch (err) {
+    console.debug('更新检查失败（保持当前版本）:', err);
+  }
+}
+
+function showUpdateDialog() {
+  if (!updateState) return;
+  document.getElementById('update-versions').textContent =
+    `当前版本：${updateState.currentVersion}　最新版本：${updateState.latestVersion}`;
+  document.getElementById('update-notes').textContent = updateState.body || '暂无更新说明。';
+  document.getElementById('update-progress').hidden = true;
+  document.getElementById('update-manual').hidden = true;
+  document.getElementById('update-open-folder').hidden = true;
+  const btn = document.getElementById('update-download');
+  btn.disabled = false;
+  btn.textContent = '下载更新包';
+  document.getElementById('update-modal').hidden = false;
+}
+
+document.getElementById('update-available').addEventListener('click', showUpdateDialog);
+document.getElementById('update-close').addEventListener('click', () => {
+  document.getElementById('update-modal').hidden = true;
+});
+document.getElementById('update-release').addEventListener('click', async () => {
+  if (!updateState) return;
+  try {
+    await window.go.main.App.OpenUpdateReleasePage(updateState.htmlURL);
+  } catch (err) {
+    setStatus('打开发布页面失败: ' + (err.message || err), 'warn');
+  }
+});
+document.getElementById('update-download').addEventListener('click', async () => {
+  if (!updateState) return;
+  const btn = document.getElementById('update-download');
+  const progress = document.getElementById('update-progress');
+  btn.disabled = true;
+  btn.textContent = '下载中…';
+  progress.textContent = '正在下载更新包及 SHA-256 校验文件…';
+  progress.hidden = false;
+  try {
+    const raw = await window.go.main.App.DownloadUpdate(
+      updateState.asset.url, updateState.asset.name, updateState.checksum.url);
+    const result = JSON.parse(raw);
+    updateState.downloadPath = result.path;
+    progress.textContent = `更新包已下载并通过 SHA-256 校验：${updateState.downloadPath}`;
+    const manual = document.getElementById('update-manual');
+    manual.textContent = updateState.platform === 'darwin'
+      ? '手动替换步骤：\n1. 退出 TrailMap。\n2. 打开下载的 DMG。\n3. 将 trail_map.app 拖入 Applications 并选择替换。\n4. 重新启动 TrailMap。'
+      : '手动替换步骤：\n1. 退出 TrailMap。\n2. 解压下载的 ZIP。\n3. 用新的 trail_map.exe 替换原程序。\n4. 重新启动 TrailMap。';
+    manual.hidden = false;
+    document.getElementById('update-open-folder').hidden = false;
+    btn.textContent = '已下载';
+  } catch (err) {
+    progress.textContent = '下载或校验失败：' + (err.message || err);
+    btn.disabled = false;
+    btn.textContent = '重新下载';
+  }
+});
+document.getElementById('update-open-folder').addEventListener('click', async () => {
+  if (!updateState || !updateState.downloadPath) return;
+  try {
+    await window.go.main.App.OpenUpdateDownloadDir(updateState.downloadPath);
+  } catch (err) {
+    setStatus('打开下载目录失败: ' + (err.message || err), 'warn');
+  }
+});

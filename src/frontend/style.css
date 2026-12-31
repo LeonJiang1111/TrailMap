@@ -598,3 +598,12 @@ body.edit-row-dragging { user-select: none; }
 /* fmt-modal 点位范围单选（v1.19.0） */
 .fmt-scope { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 10px 14px; }
 .fmt-scope label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; }
+
+#update-available { padding: 4px 7px; font-size: 14px; line-height: 1.2; }
+#update-panel { width: min(620px, 92vw); }
+.update-notes { max-height: 42vh; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+  padding: 10px 12px; border: 1px solid #dde3ea; border-radius: 6px; background: #f7f9fb;
+  color: #334155; font-size: 12px; line-height: 1.65; }
+.update-manual { margin-top: 10px; padding: 10px 12px; border-radius: 6px;
+  background: #edf5e9; color: #294523; font-size: 12px; line-height: 1.65; }
+.update-manual ol { margin: 6px 0 0; padding-left: 22px; }

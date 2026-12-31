@@ -53,6 +53,8 @@ type UIConf struct {
 	OverlapPx        float64 `toml:"overlap_px" json:"overlapPx"`               // 相邻重叠线路屏幕间距 3–10
 	// PhotoThumbs 照片缩略图开关（nil=默认开启；指针区分「旧配置无此键」与显式关闭）
 	PhotoThumbs *bool `toml:"photo_thumbs,omitempty" json:"photoThumbs,omitempty"`
+	// CheckUpdates 启动时检查 GitHub 新版本（nil=默认开启；指针区分「旧配置无此键」与显式关闭）
+	CheckUpdates *bool `toml:"check_updates,omitempty" json:"checkUpdates,omitempty"`
 }
 
 // normalize 规范化派生/迁移字段：point_labels 收敛到 auto/hide/force；
@@ -171,7 +173,7 @@ func Default() *Config {
 		MartinDemURL: "",
 		Export:       ExportConf{DefaultZoom: 13, PadKm: 3},
 		Points:       PointsConf{EnabledTypes: append([]string{}, DefaultPointTypes...), IconStyle: false, IconSize: 1, IconOpacity: 1},
-		UI:           UIConf{PointLabels: "auto", ProfileOpacity: 0.75, PanelOpacity: 0.7, OverlapOffset: false, OverlapDirection: "alternate", OverlapPx: 4, PhotoThumbs: &trueV},
+		UI:           UIConf{PointLabels: "auto", ProfileOpacity: 0.75, PanelOpacity: 0.7, OverlapOffset: false, OverlapDirection: "alternate", OverlapPx: 4, PhotoThumbs: &trueV, CheckUpdates: &trueV},
 		Cache:        CacheConf{OnlineTilesMB: 64},
 		Analysis:     AnalysisConf{ResampleM: 25, Interp: "bilinear", MinClimbM: 3, MinDescentM: 3, HysteresisM: 5, ApplyScope: "dem"},
 		Time:         TimeConf{ClimbFactor: 1, DescentFactor: 0.30, T1: 1.00, T2: 1.10, T3: 1.30, T4: 1.50, EliteFatigue: 0.20, CutoffFatigue: 0.50, MassFatigue: 0.40, ElitePace: 4.0},
@@ -229,6 +231,7 @@ overlap_offset = false     # 线路重叠偏移开关（顶栏可切换并持久
 overlap_direction = "alternate"  # 偏移方向：alternate 左右交替 / left 全部向左 / right 全部向右
 overlap_px = 4         # 相邻重叠线路屏幕间距（3–10 px）
 photo_thumbs = true    # 照片缩略图：点位带照片时在地图上显示缩略图（false=统一 📷 图标）
+check_updates = true   # 启动时检查 GitHub 新版本（每天最多一次，失败不提示）
 
 [cache]
 online_tiles_mb = 64   # 在线瓦片内存缓存上限（MB）

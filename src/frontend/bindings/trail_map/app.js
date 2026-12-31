@@ -40,6 +40,13 @@ export function CancelExport(sessionID) {
 }
 
 /**
+ * @returns {$CancellablePromise<string>}
+ */
+export function CheckForUpdate() {
+    return $Call.ByID(2347956003);
+}
+
+/**
  * ComputeTimeAnalysis 绑定：rowsJSON=TimeInputs（含分段与技术标记），用当前配置参数。
  * 返回 []TimeResultRow JSON。
  * @param {string} inputsJSON
@@ -88,6 +95,16 @@ export function DeleteFavDir(rel) {
  */
 export function DeleteFavFile(rel) {
     return $Call.ByID(4085908525, rel);
+}
+
+/**
+ * @param {string} assetURL
+ * @param {string} fileName
+ * @param {string} checksumURL
+ * @returns {$CancellablePromise<string>}
+ */
+export function DownloadUpdate(assetURL, fileName, checksumURL) {
+    return $Call.ByID(115027584, assetURL, fileName, checksumURL);
 }
 
 /**
@@ -302,6 +319,22 @@ export function OpenTrackFile() {
  */
 export function OpenTrackFiles() {
     return $Call.ByID(3233885335);
+}
+
+/**
+ * @param {string} path
+ * @returns {$CancellablePromise<void>}
+ */
+export function OpenUpdateDownloadDir(path) {
+    return $Call.ByID(3120522039, path);
+}
+
+/**
+ * @param {string} rawURL
+ * @returns {$CancellablePromise<void>}
+ */
+export function OpenUpdateReleasePage(rawURL) {
+    return $Call.ByID(2516926270, rawURL);
 }
 
 /**
