@@ -22,7 +22,7 @@
       <option value="hide">不显示</option>
       <option value="force">强制全显示</option>
     </select>
-    <label class="tb-check" title="显示或隐藏地图右上角的悬浮图例；仅影响屏幕显示，不影响导出图片">
+    <label class="tb-check" title="显示或隐藏地图右上角的悬浮图例；导出图片遵循同一开关">
       <input type="checkbox" id="show-legend" checked>显示图例
     </label>
     <label class="tb-check" title="轨迹爬升图是屏幕覆盖层，不会包含在导出的 PNG 中">
@@ -489,7 +489,7 @@
   <div id="export-tracks-modal" class="overlay" hidden>
     <div class="panel" id="export-tracks-panel">
       <h3>导出线路</h3>
-      <p class="hint">勾选要导出的子项（合并为一个文件；线段子项只含轨迹线、标记点位子项只含点位；线段可重命名，留空回退原名）：</p>
+      <p class="hint">勾选要导出的子项（合并为一个文件；线段子项只含轨迹线、标记点位子项只含点位；线段可重命名，留空回退原名；多个线段合并到一个GPX文件内时，部分软件会将多个线段当成同一条轨迹处理，使用请留意）：</p>
       <div id="export-tracks-list" class="exp-list"></div>
       <div class="panel-btns">
         <button id="exp-kml" type="button" class="btn btn-primary">KML</button>
@@ -498,6 +498,17 @@
         <button id="exp-cancel" type="button" class="btn">取消</button>
       </div>
       <div class="modal-resize" id="export-tracks-resize" title="拖拽调整大小"></div>
+    </div>
+  </div>
+  <!-- 含照片点位导出 KML/GPX 的应用内确认弹窗（Wails WebView 不使用原生 confirm） -->
+  <div id="export-photo-confirm-modal" class="overlay" hidden>
+    <div class="panel panel-narrow">
+      <h3>导出为 KML/GPX</h3>
+      <p id="export-photo-confirm-text" class="hint" style="white-space:pre-wrap"></p>
+      <div class="panel-btns">
+        <button id="export-photo-confirm-ok" type="button" class="btn btn-primary">继续导出</button>
+        <button id="export-photo-confirm-cancel" type="button" class="btn">取消</button>
+      </div>
     </div>
   </div>
   <!-- 导出进度模态 -->

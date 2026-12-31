@@ -12,9 +12,9 @@
         <key>CFBundleIdentifier</key>
             <string>com.leon.trailmap</string>
         <key>CFBundleVersion</key>
-            <string>0.42.5</string>
+            <string>0.42.6</string>
         <key>CFBundleShortVersionString</key>
-            <string>0.42.5</string>
+            <string>0.42.6</string>
         <key>CFBundleGetInfoString</key>
             <string>TrailMap 越野跑线路地图</string>
         <key>CFBundleIconFile</key>

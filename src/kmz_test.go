@@ -319,7 +319,7 @@ func TestTwobuluKMZImgSrc(t *testing.T) {
 	}
 }
 
-// 远程 URL 照片：httptest 模拟下载成功/失败（成功落地缓存，失败降级移除 photo 并计数）
+// 远程 URL 照片：成功落地缓存，失败降级移除 photo；两种情况的 photoUrl 均保留供 KML 导出。
 func TestRemotePhotoDownload(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("TRAILMAP_KMZ_PHOTOS_DIR", filepath.Join(dir, "kmz-photos"))
@@ -359,8 +359,12 @@ func TestRemotePhotoDownload(t *testing.T) {
 	for _, f := range back.Features {
 		name, _ := f.Properties["name"].(string)
 		p, has := f.Properties["photo"]
+		photoURL, _ := f.Properties["photoUrl"].(string)
 		switch name {
 		case "好照片":
+			if photoURL != srv.URL+"/ok.jpg" {
+				t.Errorf("下载后应保留原始远程 URL: %q", photoURL)
+			}
 			if !has {
 				t.Error("好照片应下载成功")
 			} else {
@@ -371,6 +375,9 @@ func TestRemotePhotoDownload(t *testing.T) {
 				}
 			}
 		case "坏照片":
+			if photoURL != srv.URL+"/missing.jpg" {
+				t.Errorf("下载失败仍应保留原始远程 URL 供 KML 导出: %q", photoURL)
+			}
 			if has {
 				t.Errorf("下载失败应移除 photo（静默降级）: %v", p)
 			}

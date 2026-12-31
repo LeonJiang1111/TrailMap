@@ -110,8 +110,8 @@ func (a *App) remotePhotoClient() *http.Client {
 }
 
 // downloadRemotePhotos 把 properties.photo 为 http(s) 远程 URL 的点位照片下载到
-// kmz-photos 缓存目录（同 URL 命中直接用），photo 改写为本地绝对路径；
-// 下载失败/离线则移除该点 photo（静默降级）。返回失败张数（前端汇总提示）。
+// kmz-photos 缓存目录（同 URL 命中直接用），原始 URL 保存在 photoUrl，photo 改写为本地绝对路径；
+// 下载失败/离线则移除该点 photo（静默降级），photoUrl 仍供 KML 导出保留原始引用。返回失败张数（前端汇总提示）。
 // 并发 4 路，单张 15s 超时，不卡死导入流程。
 func (a *App) downloadRemotePhotos(fc *track.FeatureCollection) int {
 	type job struct {
@@ -122,6 +122,7 @@ func (a *App) downloadRemotePhotos(fc *track.FeatureCollection) int {
 	for i := range fc.Features {
 		p, _ := fc.Features[i].Properties["photo"].(string)
 		if strings.HasPrefix(p, "http://") || strings.HasPrefix(p, "https://") {
+			fc.Features[i].Properties["photoUrl"] = p
 			jobs = append(jobs, job{i, p})
 		}
 	}

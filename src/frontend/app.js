@@ -3129,7 +3129,7 @@ document.getElementById('show-legend').addEventListener('change', (ev) => {
 // 用 canvas 渲染成透明底 PNG，再由 Go 端叠加到拼接图上（不依赖系统字体，中英文都可）。
 function buildExportLegend(plan) {
   const items = legendLineItems();
-  if (!items.length) return null;
+  if (!showMapLegend || !items.length) return null;
 
   const shown = items.slice(0, LEGEND_MAX_ITEMS);
   const more = items.length - shown.length;
@@ -4637,6 +4637,7 @@ function openEditModal(entryId) {
       lng: c[0], lat: c[1], ele: c.length >= 3 ? c[2] : '',
       dist: '', lineIdx: 0, deleted: false,
       photo: (f.properties && f.properties.photo) || '', // 挂接照片（绝对路径引用）
+      photoUrl: (f.properties && f.properties.photoUrl) || '', // 远程照片原始 URL（KML 导出保留）
       hidden: !!(f.properties && f.properties.hidden),   // 逐点显隐（「显示」列，仅标记点位弹窗）
       type: (f.properties && typeof f.properties.type === 'string') ? f.properties.type : '', // 点位属性 type（v0.25.0）
       // 归属轨迹（v1.14.0）：空数组=全组共享
@@ -4961,7 +4962,7 @@ function renderEditRowsInner() {
     pbtn.addEventListener('click', async () => {
       if (!window.go || !window.go.main || !window.go.main.App || !window.go.main.App.PickImageFile) return;
       const p = await window.go.main.App.PickImageFile();
-      if (p) { row.photo = p; renderEditRows(); }
+      if (p) { row.photo = p; row.photoUrl = ''; renderEditRows(); }
     });
     tdDel.appendChild(pbtn);
     if (row.photo) {
@@ -4969,7 +4970,7 @@ function renderEditRowsInner() {
       clr.className = 'edit-del edit-photo-clear';
       clr.textContent = '×';
       clr.title = '去除照片';
-      clr.addEventListener('click', () => { row.photo = ''; renderEditRows(); });
+      clr.addEventListener('click', () => { row.photo = ''; row.photoUrl = ''; renderEditRows(); });
       tdDel.appendChild(clr);
     }
     const del = document.createElement('button');
@@ -5342,6 +5343,7 @@ document.getElementById('edit-ok').addEventListener('click', () => {
     const props = { name: r.name, source: 'edited' };
     if (r.type) props.type = r.type; // 点位属性 type（v0.25.0），随 feature 存进会话覆盖层
     if (r.photo) props.photo = r.photo; // 挂接照片路径，随后组同步自然传播
+    if (r.photoUrl) props.photoUrl = r.photoUrl; // 本地预览缓存不改变 KML 的远程照片引用
     if (r.hidden) props.hidden = true; // 逐点显隐（v1.15.0「显示」列勾选为准；线段弹窗透明保留原值）
     // 归属轨迹（v1.14.2）：多线段组即使全不勾也写空数组 tracks:[]
     //（与「缺失」区分——缺失会在下次加载时被 50m 自动推导覆盖，空数组=显式共享）
@@ -5485,6 +5487,48 @@ function withKmlExportStyle(f, e) {
   return nf;
 }
 
+function remotePhotoURL(f) {
+  const props = f && f.properties || {};
+  for (const p of [props.photoUrl, props.photo]) {
+    if (typeof p === 'string' && /^https?:\/\//i.test(p)) return p;
+  }
+  return '';
+}
+
+let exportPhotoConfirmResolve = null;
+function confirmExportWithoutPhotos(photos, format) {
+  const text = format === 'kml'
+    ? `所选点位含 ${photos} 张本地照片，单个 KML 无法打包本地照片，导出后将移除这些照片、只保留坐标（远程照片 URL 会保留），是否继续？`
+    : `所选点位含 ${photos} 张照片，GPX 将移除照片信息只保留坐标，是否继续？`;
+  document.getElementById('export-photo-confirm-text').textContent = text;
+  document.getElementById('export-photo-confirm-modal').hidden = false;
+  return new Promise(resolve => { exportPhotoConfirmResolve = resolve; });
+}
+function confirmPhotoExport(format, fc) {
+  const count = fc.features.filter(f => {
+    if (format === 'gpx') return !!photoPathOf(f) || !!remotePhotoURL(f);
+    if (format === 'kml') return !!photoPathOf(f) && !remotePhotoURL(f);
+    return false;
+  }).length;
+  return count ? confirmExportWithoutPhotos(count, format) : Promise.resolve(true);
+}
+function setExportTrackResult(path, format, fc) {
+  if (!path) {
+    setStatus('导出已取消', 'warn');
+    return;
+  }
+  const remoteCount = format === 'kml' ? fc.features.filter(f => remotePhotoURL(f)).length : 0;
+  setStatus('已导出: ' + path + (remoteCount ? `（已保留 ${remoteCount} 个远程照片 URL）` : ''), 'ok');
+}
+function finishExportPhotoConfirm(ok) {
+  const resolve = exportPhotoConfirmResolve;
+  exportPhotoConfirmResolve = null;
+  document.getElementById('export-photo-confirm-modal').hidden = true;
+  if (resolve) resolve(ok);
+}
+document.getElementById('export-photo-confirm-ok').addEventListener('click', () => finishExportPhotoConfirm(true));
+document.getElementById('export-photo-confirm-cancel').addEventListener('click', () => finishExportPhotoConfirm(false));
+
 // 勾选的同组子项合并为一个 FeatureCollection：线段子项只贡献
 // LineString/MultiLineString（丢弃内部点位副本，避免与标记点位重复），
 // 标记点位子项贡献 Point 等非线 features；v1.19.0 点位范围单选为
@@ -5539,12 +5583,9 @@ async function exportEntryTrack(format) {
     fmtModal.hidden = true;
     return;
   }
-  // 选了含照片的点位但导出 KML/GPX（不带照片）：确认提示
-  const photoN = fc.features.filter(f => photoPathOf(f)).length;
-  if (format !== 'kmz' && photoN > 0) {
-    if (!confirm(`所选点位含 ${photoN} 张照片，KML/GPX 将移除照片只保留坐标，是否继续？`)) {
-      return; // 保持弹窗，可改选 KMZ
-    }
+  // KML 保留远程照片 URL，仅本地照片需要确认；GPX 不保留照片信息。
+  if (!(await confirmPhotoExport(format, fc))) {
+    return; // 保持弹窗，可改选 KMZ
   }
   fmtEntryId = null;
   fmtKind = 'track';
@@ -5581,8 +5622,7 @@ async function exportEntryTrack(format) {
       return;
     }
     const path = await window.go.main.App.ExportTrack(e.name, JSON.stringify(fc), format);
-    if (path) setStatus('已导出: ' + path, 'ok');
-    else setStatus('导出已取消', 'warn');
+    setExportTrackResult(path, format, fc);
   } catch (err) {
     setStatus('导出失败: ' + (err.message || err), 'warn');
   }
@@ -5613,6 +5653,7 @@ function openExportTracksModal() {
     for (const e of groupEntries(g)) {
       const row = document.createElement('label');
       row.className = 'exp-row';
+      row.dataset.entryId = e.id;
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = true;
@@ -5711,19 +5752,20 @@ function refreshExportTracksBtn() {
 
 async function exportTracksGo(format) {
   try {
-    const { fc, photos } = buildExportTracksFC();
-  if (!fc.features.length) return;
-  if (format !== 'kmz' && photos > 0) {
-    if (!confirm(`所选点位含 ${photos} 张照片，KML/GPX 将移除照片只保留坐标，是否继续？`)) {
+    const { fc } = buildExportTracksFC();
+    if (!fc.features.length) {
+      setStatus('所选内容没有可导出的线段或点位', 'warn');
+      return;
+    }
+    if (!(await confirmPhotoExport(format, fc))) {
       return; // 保持弹窗，可改选 KMZ
     }
-  }
-  exportTracksModal.hidden = true;
-  if (!window.go || !window.go.main || !window.go.main.App) {
-    setStatus('浏览器调试模式不支持导出（无 Go 绑定）', 'warn');
-    return;
-  }
-  if (format === 'kmz') {
+    exportTracksModal.hidden = true;
+    if (!window.go || !window.go.main || !window.go.main.App) {
+      setStatus('浏览器调试模式不支持导出（无 Go 绑定）', 'warn');
+      return;
+    }
+    if (format === 'kmz') {
       const raw = await window.go.main.App.ExportKMZ('导出线路', JSON.stringify(fc));
       const r = JSON.parse(raw || '{}');
       if (r.path) {
@@ -5736,8 +5778,7 @@ async function exportTracksGo(format) {
       return;
     }
     const path = await window.go.main.App.ExportTrack('导出线路', JSON.stringify(fc), format);
-    if (path) setStatus('已导出: ' + path, 'ok');
-    else setStatus('导出已取消', 'warn');
+    setExportTrackResult(path, format, fc);
   } catch (err) {
     setStatus('导出失败: ' + (err.message || err), 'warn');
   }

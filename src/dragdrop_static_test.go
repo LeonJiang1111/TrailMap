@@ -291,7 +291,7 @@ func TestDragDropStatics(t *testing.T) {
 	for _, frag := range []string{
 		"export-tracks-modal", "export-tracks-list", "exp-group-title", // 对话框结构（按组分组）
 		"exp-rename", "exportTracksGo", "buildExportTracksFC", // 重命名输入 + 合并导出
-		"exp-kmz", "将移除照片只保留坐标", // KMZ 条件显示 + KML/GPX 照片确认
+		"exp-kmz", "GPX 将移除照片信息只保留坐标", // KMZ 条件显示 + KML/GPX 照片确认
 		"没有可导出的线路",             // 空列表提示
 		"export-tracks-resize", // 拖拽调整大小
 	} {
@@ -520,7 +520,7 @@ func TestDragDropStatics(t *testing.T) {
 		"photoIcons", "syncPhotoIcons", "photoIconFor", "tracks-photo", // 缩略图图层与注册清理
 		"HEIC_ICON_ID", "photo-heic", // HEIC 通用 📷 图标
 		"photo-view-modal", "photo-view-rotate", "applyPhotoViewRotate", // 查看浮层与旋转
-		"fmt-kmz", "ExportKMZ", "将移除照片只保留坐标", // KMZ 选项条件显示 + KML/GPX 确认
+		"fmt-kmz", "ExportKMZ", "GPX 将移除照片信息只保留坐标", // KMZ 选项条件显示 + KML/GPX 确认
 		".kml,.gpx,.kmz", // 打开/拖放接受 KMZ
 	} {
 		if !strings.Contains(a, frag) && !strings.Contains(hs, frag) && !strings.Contains(cs, frag) {

@@ -143,6 +143,10 @@ func kmlStyleNumber(props map[string]any, key string, fallback float64) float64 
 	return fallback
 }
 
+func isHTTPURL(s string) bool {
+	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
+}
+
 func kmlStyleForFeature(f Feature, hrefs map[string]string) string {
 	t, _ := f.Geometry["type"].(string)
 	props := f.Properties
@@ -165,6 +169,14 @@ func kmlStyleForFeature(f Feature, hrefs map[string]string) string {
 	href := ""
 	if hrefs != nil && photo != "" {
 		href = hrefs[photo]
+	} else if hrefs == nil {
+		remote, _ := props["photoUrl"].(string)
+		if !isHTTPURL(remote) {
+			remote = photo
+		}
+		if isHTTPURL(remote) {
+			href = remote
+		}
 	}
 	if labelRaw == "" && iconRaw == "" && href == "" {
 		return ""

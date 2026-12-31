@@ -227,6 +227,46 @@ func TestWriteKMLStyles(t *testing.T) {
 	}
 }
 
+func TestWriteKMLPreservesRemotePhotoURL(t *testing.T) {
+	const remoteURL = "https://example.com/photo.jpg?x=1&y=2"
+	fc := &FeatureCollection{Type: "FeatureCollection", Features: []Feature{
+		feature(geom("Point", []float64{113.1, 23.1}), map[string]any{
+			"name": "缓存照片", "photo": "/tmp/cache.jpg", "photoUrl": remoteURL,
+		}),
+		feature(geom("Point", []float64{113.2, 23.2}), map[string]any{
+			"name": "直接远程照片", "photo": remoteURL,
+		}),
+		feature(geom("Point", []float64{113.3, 23.3}), map[string]any{
+			"name": "本地照片", "photo": "/tmp/local.jpg",
+		}),
+	}}
+	out := string(WriteKML(fc))
+	if got := strings.Count(out, "<href>"+xmlEscape(remoteURL)+"</href>"); got != 2 {
+		t.Fatalf("KML 应保留两个远程照片 URL，实际 %d 个：%s", got, out)
+	}
+	if strings.Contains(out, "/tmp/cache.jpg") || strings.Contains(out, "/tmp/local.jpg") {
+		t.Fatalf("KML 不应写入本地缓存或本地照片路径：%s", out)
+	}
+	back, err := Parse([]byte(out), "remote.kml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range back.Features {
+		name, _ := f.Properties["name"].(string)
+		photo, hasPhoto := f.Properties["photo"].(string)
+		switch name {
+		case "缓存照片", "直接远程照片":
+			if !hasPhoto || photo != remoteURL {
+				t.Errorf("%s 回读后远程 URL = %q，期望 %q", name, photo, remoteURL)
+			}
+		case "本地照片":
+			if hasPhoto {
+				t.Errorf("本地照片路径不应写入单个 KML：%q", photo)
+			}
+		}
+	}
+}
+
 func TestKMLStyleFrontendWiring(t *testing.T) {
 	js, err := os.ReadFile("../../frontend/app.js")
 	if err != nil {
