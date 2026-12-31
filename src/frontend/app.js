@@ -5529,7 +5529,8 @@ function buildExportFC() {
 }
 
 async function exportEntryTrack(format) {
-  const e = entries.find(x => x.id === fmtEntryId);
+  try {
+    const e = entries.find(x => x.id === fmtEntryId);
   const kind = fmtKind;
   const fc = buildExportFC();
   if (!e || !fc.features.length) {
@@ -5552,8 +5553,7 @@ async function exportEntryTrack(format) {
     setStatus('浏览器调试模式不支持导出（无 Go 绑定）', 'warn');
     return;
   }
-  try {
-    if (format === 'kmz') {
+  if (format === 'kmz') {
       // KMZ：doc.kml + files/ 照片（Go 端打包，读取失败的照片跳过并在结果中提示）
       const raw = await window.go.main.App.ExportKMZ(e.name, JSON.stringify(fc));
       const r = JSON.parse(raw || '{}');
@@ -7067,9 +7067,9 @@ async function checkForUpdates(force) {
     const info = JSON.parse(raw);
     try { localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now())); } catch (_) {}
     if (!info.available) {
-      updateState = null;
+      updateState = info;
       setUpdateButtonState(null);
-      return null;
+      return info;
     }
     updateState = info;
     setUpdateButtonState(info);
@@ -7082,32 +7082,34 @@ async function checkForUpdates(force) {
 }
 
 async function onUpdateButtonClick() {
-  if (updateState) {
-    showUpdateDialog();
-    return;
-  }
   const btn = document.getElementById('update-available');
   btn.disabled = true;
   try {
     const info = await checkForUpdates(true);
-    if (info) showUpdateDialog();
-    else if (info !== false) setStatus('当前已是最新版本', 'ok');
+    showUpdateDialog(info);
   } finally {
     btn.disabled = false;
   }
 }
 
-function showUpdateDialog() {
-  if (!updateState) return;
-  document.getElementById('update-versions').textContent =
-    `当前版本：${updateState.currentVersion}　最新版本：${updateState.latestVersion}`;
-  document.getElementById('update-notes').textContent = updateState.body || '暂无更新说明。';
+function showUpdateDialog(result) {
+  const failed = result === false;
+  const info = updateState;
+  if (failed) {
+    document.getElementById('update-versions').textContent = '检查更新失败，请检查网络或稍后再试。';
+  } else {
+    if (!info) return;
+    document.getElementById('update-versions').textContent =
+      `当前版本：${info.currentVersion}　最新版本：${info.latestVersion}\n${info.available ? '发现新版本，可以升级。' : '当前已是最新版本。'}`;
+  }
+  document.getElementById('update-notes').textContent = info && info.available ? (info.body || '暂无更新说明。') : '';
   document.getElementById('update-progress').hidden = true;
   document.getElementById('update-manual').hidden = true;
   document.getElementById('update-open-folder').hidden = true;
   const btn = document.getElementById('update-download');
   btn.disabled = false;
   btn.textContent = '下载更新包';
+  btn.hidden = failed || !info || !info.available;
   document.getElementById('update-modal').hidden = false;
 }
 
