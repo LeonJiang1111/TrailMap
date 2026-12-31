@@ -2,7 +2,7 @@ version: '3'
 
 # Wails v3 构建任务（前端为纯静态资源，直接嵌入二进制，无需 npm 构建步骤）。
 vars:
-  APP_NAME: "trail_map"
+  APP_NAME: "TrailMap"
   BIN_DIR: "bin"
 
 tasks:

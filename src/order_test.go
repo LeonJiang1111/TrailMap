@@ -14,7 +14,7 @@ func TestOrderWiring(t *testing.T) {
 	for _, frag := range []string{
 		"function orderedEntries()", "function entryLineLayerDef(", "function syncEntryLineLayers(", "visibleIds()",
 		"makeOrderGrip('group'", "makeOrderGrip('child'", "row.dataset.groupId !== d.groupId",
-		"function persistGroupsOrder()", "function applyOrderChange(", "savedOrder", "suppressOrderClick",
+		"function persistGroupsOrder()", "function applyOrderChange(", "savedOrder", "suppressOrderClick", "const targetId = Number(target.id)",
 		"for (const ce of orderedEntries())", "for (const e of orderedEntries())",
 	} {
 		if !strings.Contains(string(js), frag) {
@@ -29,5 +29,12 @@ func TestOrderWiring(t *testing.T) {
 		if !strings.Contains(string(b), "SessionReorderGroups") {
 			t.Errorf("%s 缺少 SessionReorderGroups", file)
 		}
+	}
+	task, err := os.ReadFile("Taskfile.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(task), `APP_NAME: "TrailMap"`) {
+		t.Error("构建产物名称应为 TrailMap.app / TrailMap.exe")
 	}
 }

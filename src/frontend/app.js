@@ -1990,7 +1990,8 @@ function applyOrderChange(kind, groupId, target) {
     const g = groups.find(x => x.id === groupId);
     if (!g) return;
     const ids = g.childIds.filter(id => id !== target.movingId);
-    let idx = ids.indexOf(target.id);
+    const targetId = Number(target.id);
+    let idx = ids.indexOf(targetId);
     if (idx < 0) return;
     if (!target.before) idx++;
     ids.splice(idx, 0, target.movingId);
@@ -7105,8 +7106,8 @@ document.getElementById('update-download').addEventListener('click', async () =>
     progress.textContent = `更新包已下载并通过 SHA-256 校验：${updateState.downloadPath}`;
     const manual = document.getElementById('update-manual');
     manual.textContent = updateState.platform === 'darwin'
-      ? '手动替换步骤：\n1. 退出 TrailMap。\n2. 打开下载的 DMG。\n3. 将 trail_map.app 拖入 Applications 并选择替换。\n4. 重新启动 TrailMap。'
-      : '手动替换步骤：\n1. 退出 TrailMap。\n2. 解压下载的 ZIP。\n3. 用新的 trail_map.exe 替换原程序。\n4. 重新启动 TrailMap。';
+      ? '手动替换步骤：\n1. 退出 TrailMap。\n2. 打开下载的 DMG。\n3. 将 TrailMap.app 拖入 Applications 并选择替换。\n4. 重新启动 TrailMap。'
+      : '手动替换步骤：\n1. 退出 TrailMap。\n2. 解压下载的 ZIP。\n3. 用新的 TrailMap.exe 替换原程序。\n4. 重新启动 TrailMap。';
     manual.hidden = false;
     document.getElementById('update-open-folder').hidden = false;
     btn.textContent = '已下载';

@@ -2,6 +2,13 @@
 
 本文件记录 trail_map（原名 route_map）各版本的主要变更，新版本在上。
 
+## [0.42.1] - 2026-12-31
+
+### 修复
+- **组内线段拖动无效**：DOM `entryId` 为字符串而 `childIds` 为数字，目标索引用 `indexOf` 比较永远失败；现将目标 ID 显式转换为数字，5K/10K/30K 等多线段文件可正常重排。补充字符串 ID 回归验证。
+- **构建产物名称统一为 `TrailMap.app` / `TrailMap.exe`**：Taskfile `APP_NAME`、macOS `CFBundleExecutable`、手动替换说明和 README 同步更新，双平台只保留新名称产物。
+- 版本 0.42.1（bug 修复升第三位）。
+
 ## [0.42.0] - 2026-12-31
 
 ### 新增

@@ -74,7 +74,7 @@ func TestVersionSync(t *testing.T) {
 	}
 
 	// 可执行文件名必须与打包任务（Taskfile APP_NAME）一致
-	if !regexp.MustCompile(`(?s)<key>CFBundleExecutable</key>\s*<string>trail_map</string>`).MatchString(string(plist)) {
-		t.Error("Info.plist CFBundleExecutable 应为 trail_map")
+	if !regexp.MustCompile(`(?s)<key>CFBundleExecutable</key>\s*<string>TrailMap</string>`).MatchString(string(plist)) {
+		t.Error("Info.plist CFBundleExecutable 应为 TrailMap")
 	}
 }

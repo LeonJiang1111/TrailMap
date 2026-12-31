@@ -2,7 +2,7 @@
 
 完全离线运行的桌面端越野跑线路地图软件（Go + Wails v3 + MapLibre GL）。读取本地 mbtiles 矢量底图与 DEM，加载 KML/GPX 轨迹文件进行可视化分析，无需任何外网连接。
 
-**当前版本：0.42.0**
+**当前版本：0.42.1**
 
 ## 功能特性
 
@@ -64,7 +64,7 @@ route_map/
     │   ├── v3-bridge.js         # v3 运行时 → v2 风格全局对象（window.go/window.runtime）
     │   └── vendor/              # maplibre-gl v5 dist
     ├── fonts/                   # glyph PBF（Noto Sans，数据量大不入库，需自备）
-    └── bin/                     # 构建产物：trail_map.app（macOS）、trail_map.exe（Windows）
+    └── bin/                     # 构建产物：TrailMap.app（macOS）、TrailMap.exe（Windows）
 ```
 
 ## 在线地图
@@ -135,20 +135,20 @@ route_map/
 ```bash
 cd src
 wails3 dev                              # 开发模式（数据目录自动定位到上级项目根）
-wails3 task build:all                   # 编译两平台发布物：bin/trail_map.app（macOS）+ bin/trail_map.exe（Windows）
-wails3 task package                     # 兼容入口：构建并 ad-hoc 签名 bin/trail_map.app
+wails3 task build:all                   # 编译两平台发布物：bin/TrailMap.app（macOS）+ bin/TrailMap.exe（Windows）
+wails3 task package                     # 兼容入口：构建并 ad-hoc 签名 bin/TrailMap.app
 wails3 task build:windows               # 单独交叉编译 Windows exe（CGO_ENABLED=0，GUI 子系统，嵌入图标/清单）
 wails3 generate bindings -b             # 修改 Go 服务方法后重新生成前端绑定
 ```
 
 | 任务 | 产物 |
 |---|---|
-| `wails3 build` | `bin/trail_map.app`（macOS .app，可直接运行，ad-hoc 签名） |
-| `wails3 task package` | `bin/trail_map.app`（兼容入口，与 `wails3 build` 相同） |
-| `wails3 task build:windows` | `bin/trail_map.exe`（Windows amd64，PE32+ GUI 子系统） |
+| `wails3 build` | `bin/TrailMap.app`（macOS .app，可直接运行，ad-hoc 签名） |
+| `wails3 task package` | `bin/TrailMap.app`（兼容入口，与 `wails3 build` 相同） |
+| `wails3 task build:windows` | `bin/TrailMap.exe`（Windows amd64，PE32+ GUI 子系统） |
 | `wails3 task build:all` | 以上 macOS .app + Windows .exe |
 
-macOS 可执行文件直接编译到 `bin/trail_map.app/Contents/MacOS/trail_map`，不再额外生成 `bin/trail_map`；所有发布产物统一位于 `src/bin/`。`src/build/` 只保存构建配置、平台元数据与图标资源，不再使用 `src/build/bin/` 或 `src/build/dist/`。
+macOS 可执行文件直接编译到 `bin/TrailMap.app/Contents/MacOS/TrailMap`，不再额外生成 `bin/trail_map`；所有发布产物统一位于 `src/bin/`。`src/build/` 只保存构建配置、平台元数据与图标资源，不再使用 `src/build/bin/` 或 `src/build/dist/`。
 
 Windows 版从 macOS 直接交叉编译（`CGO_ENABLED=0 GOOS=windows`），`wails3 generate syso` 把 `build/windows/icon.ico`、`wails.exe.manifest`、`info.json`（版本信息）编进 exe，`-H windowsgui` 保证不弹控制台窗口；无需 MinGW 或 Docker。
 
@@ -161,17 +161,17 @@ Wails v3 的 CLI 为 `wails3`（`go install github.com/wailsapp/wails/v3/cmd/wai
 ## Windows 使用说明
 
 - 需要 WebView2 运行时：Windows 11 自带；Windows 10 若没有请到微软官网下载安装（"Evergreen Bootstrapper"）。
-- 发布物为单文件 `trail_map.exe`（GUI 子系统，无控制台窗口；图标与版本信息已嵌入）。
+- 发布物为单文件 `TrailMap.exe`（GUI 子系统，无控制台窗口；图标与版本信息已嵌入）。
 - 数据目录与配置的自动探测逻辑与 macOS 相同（exe 目录向上找含 *.mbtiles 的目录，或用 `ROUTE_MAP_DATA` 环境变量指定）；设置与会话缓存同样固定在 `%APPDATA%\trailmap\`（`trail_map.toml` + `session.json`）。
 - 在线地图、DEM 高程、导出等功能行为一致。
 
 注意：若项目位于 iCloud 同步的「文稿」目录，文件提供器会给 .app 附加 `com.apple.FinderInfo` 等扩展属性，导致 `wails3 task package` 自签名间歇性报 `resource fork, Finder information, or similar detritus not allowed`。处理：删除后重建，或手动补签：
 
 ```bash
-xattr -cr bin/trail_map.app && codesign --force --deep --sign - bin/trail_map.app
+xattr -cr bin/TrailMap.app && codesign --force --deep --sign - bin/TrailMap.app
 # 仍失败（.app 目录本身带 fileprovider 属性）时，在 /tmp 构建签名后再拷回：
 rsync -a src/ /tmp/tm_src/ && (cd /tmp/tm_src && PATH="$HOME/go/bin:$PATH" wails3 task package)
-ditto /tmp/tm_src/bin/trail_map.app src/bin/trail_map.app
+ditto /tmp/tm_src/bin/TrailMap.app src/bin/TrailMap.app
 ```
 
 ## 环境变量
