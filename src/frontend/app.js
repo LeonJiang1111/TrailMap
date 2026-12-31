@@ -6988,7 +6988,7 @@ document.getElementById('set-save').addEventListener('click', async () => {
     // 在线源开关/地图目录变更即时生效：重新拉取地图列表
     await refreshMapList();
     if (c.ui.checkUpdates) checkForUpdates(true);
-    else document.getElementById('update-available').hidden = true;
+    else setUpdateButtonState(null);
     if (mapDirChanged && !mapsList.some(m => m.group === 'local')) {
       setStatus('地图目录已切换，但该目录下未发现可用的矢量 mbtiles 底图', 'warn');
     }
@@ -7044,27 +7044,56 @@ async function refreshMapList() {
 let updateState = null;
 const UPDATE_CHECK_KEY = 'trailmap:lastUpdateCheck';
 
+function setUpdateButtonState(info) {
+  const btn = document.getElementById('update-available');
+  btn.hidden = false;
+  btn.classList.toggle('update-ready', !!info);
+  btn.textContent = info ? '⬆️ 更新' : '⬆️';
+  btn.title = info ? `可升级 ${updateState.latestVersion}` : '检查更新';
+  btn.setAttribute('aria-label', btn.title);
+}
+
 async function checkForUpdates(force) {
-  if (!window.go || !window.go.main || !window.go.main.App || !window.go.main.App.CheckForUpdate) return;
-  if (!force && appConfig && appConfig.ui && appConfig.ui.checkUpdates === false) return;
+  if (!window.go || !window.go.main || !window.go.main.App || !window.go.main.App.CheckForUpdate) return false;
+  if (!force && appConfig && appConfig.ui && appConfig.ui.checkUpdates === false) return null;
   if (!force) {
     try {
       const last = Number(localStorage.getItem(UPDATE_CHECK_KEY) || 0);
-      if (last && Date.now() - last < 24 * 60 * 60 * 1000) return;
+      if (last && Date.now() - last < 24 * 60 * 60 * 1000) return null;
     } catch (_) {}
   }
   try {
     const raw = await window.go.main.App.CheckForUpdate();
     const info = JSON.parse(raw);
     try { localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now())); } catch (_) {}
-    if (!info.available) return;
+    if (!info.available) {
+      updateState = null;
+      setUpdateButtonState(null);
+      return null;
+    }
     updateState = info;
-    const btn = document.getElementById('update-available');
-    btn.hidden = false;
-    btn.title = `可升级 ${updateState.latestVersion}`;
-    btn.setAttribute('aria-label', btn.title);
+    setUpdateButtonState(info);
+    return info;
   } catch (err) {
     console.debug('更新检查失败（保持当前版本）:', err);
+    if (force) setStatus('检查更新失败：请检查网络或稍后再试', 'warn');
+    return false;
+  }
+}
+
+async function onUpdateButtonClick() {
+  if (updateState) {
+    showUpdateDialog();
+    return;
+  }
+  const btn = document.getElementById('update-available');
+  btn.disabled = true;
+  try {
+    const info = await checkForUpdates(true);
+    if (info) showUpdateDialog();
+    else if (info !== false) setStatus('当前已是最新版本', 'ok');
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -7082,7 +7111,7 @@ function showUpdateDialog() {
   document.getElementById('update-modal').hidden = false;
 }
 
-document.getElementById('update-available').addEventListener('click', showUpdateDialog);
+document.getElementById('update-available').addEventListener('click', onUpdateButtonClick);
 document.getElementById('update-close').addEventListener('click', () => {
   document.getElementById('update-modal').hidden = true;
 });

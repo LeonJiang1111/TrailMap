@@ -142,11 +142,14 @@ func TestUpdateFrontendWiring(t *testing.T) {
 			t.Errorf("更新界面缺少元素: %s", frag)
 		}
 	}
+	if strings.Contains(string(html), `id="update-available" class="btn" title="发现新版本"`) {
+		t.Error("更新按钮不应再默认隐藏")
+	}
 	js, err := os.ReadFile("frontend/app.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, frag := range []string{"checkForUpdates", "可升级 ${updateState.latestVersion}", "DownloadUpdate", "SHA-256", "OpenUpdateDownloadDir", "trailmap:lastUpdateCheck"} {
+	for _, frag := range []string{"checkForUpdates", "可升级 ${updateState.latestVersion}", "DownloadUpdate", "SHA-256", "OpenUpdateDownloadDir", "trailmap:lastUpdateCheck", "setUpdateButtonState", "onUpdateButtonClick", "update-ready"} {
 		if !strings.Contains(string(js), frag) {
 			t.Errorf("更新前端缺少接线: %s", frag)
 		}
