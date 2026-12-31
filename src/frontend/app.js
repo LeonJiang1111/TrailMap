@@ -286,6 +286,19 @@ function groupEntries(g) {
   return g.childIds.map(id => entries.find(e => e.id === id)).filter(Boolean);
 }
 
+function orderedEntries() {
+  const out = [];
+  const seen = new Set();
+  for (const g of groups) {
+    for (const e of groupEntries(g)) {
+      out.push(e);
+      seen.add(e.id);
+    }
+  }
+  for (const e of entries) if (!seen.has(e.id)) out.push(e);
+  return out;
+}
+
 function deriveSingleLinePointAttribution(fc, lf, fallbackName) {
   const tn = (lf.properties && String(lf.properties.name || '').trim()) || String(fallbackName || '').trim();
   if (!tn) return;
@@ -461,9 +474,10 @@ function visibleIds() {
 // 合并全部条目为一个 FeatureCollection，feature 携带条目样式属性（数据驱动渲染）
 // displayOffset：线路重叠偏移（屏幕 px，随 zoom/参数重算；不改原始数据，
 // 渲染几何在 buildTracksFC 中按屏幕水平整体预平移——line-translate 不支持 data-driven）
-function entryStyleProps(e, m) {
+function entryStyleProps(e, m, renderOrder) {
   return {
     entryId: e.id,
+    renderOrder: renderOrder === undefined ? 0 : renderOrder,
     entryColor: e.style.color,
     lineWidth: e.style.lineWidth,
     lineOpacity: e.style.lineOpacity,
@@ -804,10 +818,11 @@ function ensureArrowIcons(m) {
 function buildTracksFC(m) {
   const offs = offsetsFor(m);
   const fc = { type: 'FeatureCollection', features: [] };
-  for (const e of entries) {
+  for (const e of orderedEntries()) {
+    const renderOrder = fc.features.length;
     const off = offs.get(e.id) || 0;
     for (const f of e.fc.features) {
-      const props = Object.assign({}, f.properties, entryStyleProps(e, m));
+      const props = Object.assign({}, f.properties, entryStyleProps(e, m, renderOrder));
       // 类型图标（v0.26.0）：开关开启且点位有已启用类型时，用类型图标替代圆点
       // 没有有效类型的点位回退到默认图标（开关开启时）；
       // 颜色取点位颜色（labelColor，与圆点/字体同口径），无则回退线路色，
@@ -850,7 +865,7 @@ function buildTracksFC(m) {
         fc.features.push({
           type: 'Feature',
           geometry: translatedGeom(m, { type: 'MultiPoint', coordinates: verts }, off),
-          properties: Object.assign({ vertex: true }, entryStyleProps(e, m)),
+          properties: Object.assign({ vertex: true }, entryStyleProps(e, m, renderOrder)),
         });
       }
     }
@@ -1068,6 +1083,43 @@ function visFilter(geomType) {
   return f;
 }
 
+function entryLineLayerDef(e, casing) {
+  const dashed = ['dashed', 'dasharrows'].includes((e.style && e.style.lineStyle) || 'solid');
+  const def = {
+    id: `entry-${casing ? 'casing' : 'line'}-${e.id}`,
+    type: 'line', source: 'tracks',
+    filter: ['all', ['==', ['geometry-type'], 'LineString'], ['in', ['get', 'entryId'], ['literal', visibleIds()]]],
+    layout: { 'line-cap': dashed ? 'butt' : 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': casing ? '#ffffff' : ['coalesce', ['get', 'entryColor'], '#ff5722'],
+      'line-width': casing ? ['+', 3, ['coalesce', ['get', 'lineWidth'], 3]] : ['coalesce', ['get', 'lineWidth'], 3],
+      'line-opacity': casing ? ['*', 0.9, ['coalesce', ['get', 'lineOpacity'], 1]] : ['coalesce', ['get', 'lineOpacity'], 1],
+    },
+  };
+  if (dashed) def.paint['line-dasharray'] = [2.5, 1.5];
+  return def;
+}
+
+function syncEntryLineLayers(m) {
+  for (const lid of ['tracks-line-casing', 'tracks-line', 'tracks-line-dash-casing', 'tracks-line-dash']) {
+    if (m.getLayer(lid)) m.setFilter(lid, ['==', ['get', 'entryId'], ['literal', []]]);
+  }
+  for (const lid of m.__entryLineLayerIds || []) {
+    if (m.getLayer(lid)) m.removeLayer(lid);
+  }
+  const ids = [];
+  const before = m.getLayer('tracks-arrows') ? 'tracks-arrows' : undefined;
+  for (const e of orderedEntries()) {
+    if ((e.style && e.style.lineStyle) === 'points') continue;
+    for (const casing of [true, false]) {
+      const def = entryLineLayerDef(e, casing);
+      m.addLayer(def, before);
+      ids.push(def.id);
+    }
+  }
+  m.__entryLineLayerIds = ids;
+}
+
 function ensureDataLayers(m) {
   if (!m.getSource('tracks')) {
     m.addSource('tracks', { type: 'geojson', data: buildTracksFC() });
@@ -1149,6 +1201,7 @@ function ensureDataLayers(m) {
       },
     });
   }
+  syncEntryLineLayers(m);
   if (!m.getLayer('tracks-polygon')) {
     m.addLayer({
       id: 'tracks-polygon', type: 'fill', source: 'tracks',
@@ -1342,29 +1395,17 @@ function refreshData(m) {
   const markers = m.getSource('markers');
   if (markers) markers.setData(buildMarkersFC(m));
   for (const [layerId, geomType] of [
-    ['tracks-line-casing', 'LineString'],
-    ['tracks-line', 'LineString'],
     ['tracks-polygon', 'Polygon'],
     ['tracks-point', 'Point'],
     ['tracks-point-label', 'Point'],
   ]) {
     if (!m.getLayer(layerId)) continue;
     const f = visFilter(geomType);
-    // 线段风格（v0.32.0）：主线/描边排除虚线系（独立图层）与「只显示定位点」（不画线）
-    if (layerId === 'tracks-line-casing' || layerId === 'tracks-line') {
-      f.push(['!', ['in', ['get', 'lineStyle'], ['literal', ['dashed', 'dasharrows', 'points']]]]);
-    }
     // 有缩略图/类型图标的点位不再画普通圆点（标注保留）
     if (layerId === 'tracks-point') f.push(['!', ['has', 'photoIcon']], ['!', ['has', 'pointTypeIcon']]);
     m.setFilter(layerId, f);
   }
-  // 线段风格专用图层：虚线系 / 方向箭头（实线+虚线）/ 定位点顶点
-  for (const lid of ['tracks-line-dash-casing', 'tracks-line-dash']) {
-    if (!m.getLayer(lid)) continue;
-    const f = visFilter('LineString');
-    f.push(['in', ['get', 'lineStyle'], ['literal', ['dashed', 'dasharrows']]]);
-    m.setFilter(lid, f);
-  }
+  // 线段方向箭头与「只显示定位点」的顶点过滤
   if (m.getLayer('tracks-arrows')) {
     const f = visFilter('LineString');
     f.push(['in', ['get', 'lineStyle'], ['literal', ['arrows', 'dasharrows']]]);
@@ -1705,6 +1746,9 @@ function lineSummary(e) {
 function renderTrackRow(e) {
   const li = document.createElement('li');
   li.className = 'track-item';
+  li.dataset.entryId = e.id;
+  li.dataset.groupId = e.groupId || '';
+  if (!e.isMarker) li.appendChild(makeOrderGrip('child', e.id, e.groupId));
 
   const cb = document.createElement('input');
   cb.type = 'checkbox';
@@ -1791,6 +1835,8 @@ function renderSidebar() {
     // ---------- 主文件行：组三态 checkbox / 展开折叠 / 文件名 / 📌 / ☆ ----------
     const head = document.createElement('div');
     head.className = 'group-row';
+    head.dataset.groupId = g.id;
+    head.appendChild(makeOrderGrip('group', g.id, g.id));
 
     const gcb = document.createElement('input');
     gcb.type = 'checkbox';
@@ -1869,6 +1915,122 @@ function renderSidebar() {
     trackListEl.appendChild(li);
   }
 }
+
+let orderDrag = null;
+let suppressOrderClick = false;
+document.addEventListener('click', ev => {
+  if (!suppressOrderClick) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  suppressOrderClick = false;
+}, true);
+
+function makeOrderGrip(kind, id, groupId) {
+  const grip = document.createElement('span');
+  grip.className = 'order-grip';
+  grip.textContent = '⠿';
+  grip.title = kind === 'group' ? '按住拖动调整文件顺序' : '按住拖动调整本文件内线段顺序';
+  grip.addEventListener('pointerdown', ev => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const row = ev.target.closest(kind === 'group' ? '.group-row' : '.track-item');
+    orderDrag = { kind, id, groupId, pointerId: ev.pointerId, startX: ev.clientX, startY: ev.clientY,
+      row, dragging: false, target: null };
+  });
+  return grip;
+}
+
+function clearOrderDropTarget() {
+  document.querySelectorAll('.order-drop-before,.order-drop-after').forEach(el => {
+    el.classList.remove('order-drop-before', 'order-drop-after');
+  });
+}
+
+document.addEventListener('pointermove', ev => {
+  const d = orderDrag;
+  if (!d || ev.pointerId !== d.pointerId) return;
+  if (!d.dragging) {
+    if (Math.hypot(ev.clientX - d.startX, ev.clientY - d.startY) < 6) return;
+    d.dragging = true;
+    try { d.row.setPointerCapture(d.pointerId); } catch (_) {}
+    d.row.classList.add('order-dragging');
+    document.body.classList.add('order-drag-active');
+  }
+  clearOrderDropTarget();
+  d.target = null;
+  const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+  const row = hit && hit.closest(d.kind === 'group' ? '.group-row' : '.track-item');
+  if (!row) return;
+  const targetId = d.kind === 'group' ? row.dataset.groupId : row.dataset.entryId;
+  if (!targetId || targetId === d.id) return;
+  if (d.kind === 'child' && row.dataset.groupId !== d.groupId) return;
+  d.target = { id: targetId, before: ev.clientY < row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2 };
+  row.classList.add(d.target.before ? 'order-drop-before' : 'order-drop-after');
+});
+
+function persistGroupsOrder() {
+  if (!window.go || !window.go.main || !window.go.main.App || !window.go.main.App.SessionReorderGroups) return;
+  const identities = groups.filter(g => g.cached).map(g => g.identity || g.sourcePath);
+  window.go.main.App.SessionReorderGroups(JSON.stringify(identities))
+    .catch(err => setStatus('文件顺序保存失败: ' + (err.message || err), 'warn'));
+}
+
+function applyOrderChange(kind, groupId, target) {
+  if (kind === 'group') {
+    const from = groups.findIndex(g => g.id === groupId);
+    if (from < 0) return;
+    const moving = groups.splice(from, 1)[0];
+    let idx = groups.findIndex(g => g.id === target.id);
+    if (idx < 0) return;
+    if (!target.before) idx++;
+    groups.splice(idx, 0, moving);
+    persistGroupsOrder();
+  } else {
+    const g = groups.find(x => x.id === groupId);
+    if (!g) return;
+    const ids = g.childIds.filter(id => id !== target.movingId);
+    let idx = ids.indexOf(target.id);
+    if (idx < 0) return;
+    if (!target.before) idx++;
+    ids.splice(idx, 0, target.movingId);
+    g.childIds = ids;
+    syncSessionGroup(g);
+  }
+  renderSidebar();
+  refreshData(map);
+  refreshExportEstimateIfOpen();
+}
+
+document.addEventListener('pointerup', ev => {
+  const d = orderDrag;
+  if (!d || ev.pointerId !== d.pointerId) return;
+  const target = d.target;
+  const kind = d.kind, groupId = d.groupId, movingId = d.id;
+  const didDrag = d.dragging;
+  orderDrag = null;
+  document.body.classList.remove('order-drag-active');
+  d.row.classList.remove('order-dragging');
+  clearOrderDropTarget();
+  if (didDrag) {
+    suppressOrderClick = true;
+    setTimeout(() => { suppressOrderClick = false; }, 0);
+  }
+  if (didDrag && target) applyOrderChange(kind, groupId, { ...target, movingId });
+});
+document.addEventListener('pointercancel', () => {
+  orderDrag = null;
+  document.body.classList.remove('order-drag-active');
+  document.querySelectorAll('.order-dragging').forEach(el => el.classList.remove('order-dragging'));
+  clearOrderDropTarget();
+});
+document.addEventListener('lostpointercapture', () => {
+  if (!orderDrag) return;
+  orderDrag = null;
+  document.body.classList.remove('order-drag-active');
+  document.querySelectorAll('.order-dragging').forEach(el => el.classList.remove('order-dragging'));
+  clearOrderDropTarget();
+});
 
 // 侧栏折叠与拖拽调宽
 let sidebarWidth = 260; // 用户拖拽后的宽度（本次会话内保持）
@@ -2732,7 +2894,14 @@ function populateMapSelect() {
           g.pinCache = p.item.pinCache || null;
           // 应用子线 style/visible（按 childKey 匹配，不恢复详情/分析勾选/计算状态）
           const cfgByKey = {};
-          (p.children || []).forEach(c => { cfgByKey[c.key] = c; });
+          (p.children || []).forEach((c, i) => { cfgByKey[c.key] = c; });
+          const savedOrder = new Map((p.children || []).map((c, i) => [c.key, i]));
+          g.childIds.sort((a, b) => {
+            const ea = entries.find(e => e.id === a), eb = entries.find(e => e.id === b);
+            const ia = savedOrder.has(ea && ea.childKey) ? savedOrder.get(ea.childKey) : Number.MAX_SAFE_INTEGER;
+            const ib = savedOrder.has(eb && eb.childKey) ? savedOrder.get(eb.childKey) : Number.MAX_SAFE_INTEGER;
+            return ia - ib;
+          });
           for (const e of groupEntries(g)) {
             const cfg = cfgByKey[e.childKey];
             if (!cfg) continue;
@@ -2888,7 +3057,7 @@ function onceEvent(m, ev) {
 // 图例条目：可见的线段子项（标记点位不占图例），地图悬浮图例与导出图共用同一来源
 function legendLineItems() {
   const items = [];
-  for (const e of entries) {
+  for (const e of orderedEntries()) {
     if (!e.visible || e.isMarker) continue;
     const name = childDisplayName(e) || e.name || '';
     items.push({ name, color: e.style.color || e.color || '#ff5722' });
@@ -5327,9 +5496,9 @@ function buildExportFC() {
     const ce = entries.find(x => x.id === Number(cb.dataset.entryId));
     if (ce && !ce.isMarker) exportedNames.add(childDisplayName(ce));
   }
-  document.querySelectorAll('#fmt-children input[type=checkbox]:checked').forEach(cb => {
-    const ce = entries.find(x => x.id === Number(cb.dataset.entryId));
-    if (!ce) return;
+  for (const ce of orderedEntries()) {
+    const cb = document.querySelector(`#fmt-children input[data-entry-id="${ce.id}"]`);
+    if (!cb || !cb.checked) continue;
     for (const f of ce.fc.features) {
       const t = (f.geometry || {}).type;
       const isLine = t === 'LineString' || t === 'MultiLineString';
@@ -5350,7 +5519,7 @@ function buildExportFC() {
       }
       feats.push(withKmlExportStyle(f, ce));
     }
-  });
+  }
   return { type: 'FeatureCollection', features: feats };
 }
 
@@ -5477,25 +5646,23 @@ function buildExportTracksFC() {
   // 第一遍：勾选线段子项的 原名→新名 映射与最终导出名集合（留空回退原名）
   const renameMap = {};
   const exportedNames = new Set();
-  document.querySelectorAll('#export-tracks-list .exp-row').forEach(row => {
-    const cb = row.querySelector('input[type=checkbox]');
-    if (!cb || !cb.checked) return;
-    const e = entries.find(x => x.id === Number(cb.dataset.entryId));
-    if (!e || e.isMarker) return;
+  for (const e of orderedEntries()) {
+    const row = document.querySelector(`#export-tracks-list .exp-row[data-entry-id="${e.id}"]`);
+    const cb = row && row.querySelector('input[type=checkbox]');
+    if (!cb || !cb.checked) continue;
     const oldName = childDisplayName(e);
     const input = row.querySelector('input.exp-rename');
     const nn = input ? input.value.trim() : '';
     const finalName = nn || oldName;
     exportedNames.add(finalName);
     if (nn && nn !== oldName) renameMap[oldName] = nn;
-  });
+  }
   const feats = [];
   let photos = 0;
-  document.querySelectorAll('#export-tracks-list .exp-row').forEach(row => {
-    const cb = row.querySelector('input[type=checkbox]');
-    if (!cb || !cb.checked) return;
-    const e = entries.find(x => x.id === Number(cb.dataset.entryId));
-    if (!e) return;
+  for (const e of orderedEntries()) {
+    const row = document.querySelector(`#export-tracks-list .exp-row[data-entry-id="${e.id}"]`);
+    const cb = row && row.querySelector('input[type=checkbox]');
+    if (!cb || !cb.checked) continue;
     // 线段重命名（仅线段子项；留空回退原名）
     const renameInput = row.querySelector('input.exp-rename');
     const rename = renameInput ? renameInput.value.trim() : '';
@@ -5520,11 +5687,11 @@ function buildExportTracksFC() {
           else delete nf.properties.tracks;
           feats.push(nf);
         } else {
-          feats.push(withKmlExportStyle(f, ce));
+          feats.push(withKmlExportStyle(f, e));
         }
       }
     }
-  });
+  }
   return { fc: { type: 'FeatureCollection', features: feats }, photos };
 }
 

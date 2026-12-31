@@ -378,6 +378,50 @@ func (a *App) SessionUpdateGroup(identity string, childrenJSON string, collapsed
 	return "", fmt.Errorf("未找到对应缓存组")
 }
 
+// SessionReorderGroups 按前端 groups 顺序重排 manifest，未列出的记录保留在末尾。
+func (a *App) SessionReorderGroups(identitiesJSON string) (string, error) {
+	var identities []string
+	if err := json.Unmarshal([]byte(identitiesJSON), &identities); err != nil {
+		return "", fmt.Errorf("文件顺序解析失败: %w", err)
+	}
+	sessionMu.Lock()
+	defer sessionMu.Unlock()
+	dir, err := pinsDir()
+	if err != nil {
+		return "", err
+	}
+	m, err := loadManifest(dir)
+	if err != nil {
+		return "", err
+	}
+	byID := make(map[string]PinRecord, len(m.Pins))
+	for _, rec := range m.Pins {
+		byID[rec.Identity] = rec
+	}
+	used := make(map[string]bool, len(identities))
+	ordered := make([]PinRecord, 0, len(m.Pins))
+	for _, identity := range identities {
+		identity = canonicalPath(identity)
+		if used[identity] {
+			continue
+		}
+		if rec, ok := byID[identity]; ok {
+			ordered = append(ordered, rec)
+			used[identity] = true
+		}
+	}
+	for _, rec := range m.Pins {
+		if !used[rec.Identity] {
+			ordered = append(ordered, rec)
+		}
+	}
+	m.Pins = ordered
+	if err := saveManifest(dir, m); err != nil {
+		return "", fmt.Errorf("文件顺序保存失败: %w", err)
+	}
+	return "ok", nil
+}
+
 // SessionUpdatePoints 绑定：编辑点位保存后持久化该组的点位覆盖层
 // （pointsJSON = GeoJSON features 数组；不动缓存的原始文件与 children/pinned）。
 func (a *App) SessionUpdatePoints(identity string, pointsJSON string) (string, error) {

@@ -499,6 +499,15 @@ export function SessionRemoveGroup(identity) {
 }
 
 /**
+ * SessionReorderGroups 按前端 groups 顺序重排 manifest，未列出的记录保留在末尾。
+ * @param {string} identitiesJSON
+ * @returns {$CancellablePromise<string>}
+ */
+export function SessionReorderGroups(identitiesJSON) {
+    return $Call.ByID(3204791638, identitiesJSON);
+}
+
+/**
  * SessionSetPinned 绑定：图钉切换只更新 pinned 标志（不再决定缓存/恢复，
  * 仅作为「清除线路」的保护标记）。
  * @param {string} identity

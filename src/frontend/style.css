@@ -607,3 +607,10 @@ body.edit-row-dragging { user-select: none; }
 .update-manual { margin-top: 10px; padding: 10px 12px; border-radius: 6px;
   background: #edf5e9; color: #294523; font-size: 12px; line-height: 1.65; }
 .update-manual ol { margin: 6px 0 0; padding-left: 22px; }
+
+.order-grip { flex: 0 0 auto; padding: 0 4px; color: #8994a3; cursor: grab; user-select: none; touch-action: none; }
+.order-grip:hover { color: #334155; }
+.order-dragging { opacity: .45; }
+.order-drag-active { user-select: none; }
+.order-drop-before { box-shadow: inset 0 2px 0 #2563eb; }
+.order-drop-after { box-shadow: inset 0 -2px 0 #2563eb; }

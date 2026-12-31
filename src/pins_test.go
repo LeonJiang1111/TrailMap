@@ -532,3 +532,27 @@ func TestSessionPointsOverlay(t *testing.T) {
 		t.Error("移除组后记录应清除")
 	}
 }
+
+func TestSessionReorderGroups(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TRAILMAP_PINS_DIR", dir)
+	m := pinManifest{Version: 2, Pins: []PinRecord{
+		{Identity: "/a", OriginalName: "a.gpx", Cache: "a.gpx"},
+		{Identity: "/b", OriginalName: "b.gpx", Cache: "b.gpx"},
+		{Identity: "/c", OriginalName: "c.gpx", Cache: "c.gpx"},
+	}}
+	if err := saveManifest(dir, m); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{}
+	if _, err := a.SessionReorderGroups(`["/c","/a"]`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := loadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Pins) != 3 || got.Pins[0].Identity != "/c" || got.Pins[1].Identity != "/a" || got.Pins[2].Identity != "/b" {
+		t.Errorf("文件顺序重排错误: %+v", got.Pins)
+	}
+}
