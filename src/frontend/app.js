@@ -1104,12 +1104,15 @@ function syncEntryLineLayers(m) {
   for (const lid of ['tracks-line-casing', 'tracks-line', 'tracks-line-dash-casing', 'tracks-line-dash']) {
     if (m.getLayer(lid)) m.setFilter(lid, ['==', ['get', 'entryId'], ['literal', []]]);
   }
+  const ordered = orderedEntries();
+  const orderKey = ordered.map(e => `${e.id}:${(e.style && e.style.lineStyle) || 'solid'}`).join('|');
+  if (m.__entryLineOrderKey === orderKey) return;
   for (const lid of m.__entryLineLayerIds || []) {
     if (m.getLayer(lid)) m.removeLayer(lid);
   }
   const ids = [];
   const before = m.getLayer('tracks-arrows') ? 'tracks-arrows' : undefined;
-  for (const e of orderedEntries()) {
+  for (const e of ordered) {
     if ((e.style && e.style.lineStyle) === 'points') continue;
     for (const casing of [true, false]) {
       const def = entryLineLayerDef(e, casing);
@@ -1118,6 +1121,7 @@ function syncEntryLineLayers(m) {
     }
   }
   m.__entryLineLayerIds = ids;
+  m.__entryLineOrderKey = orderKey;
 }
 
 function ensureDataLayers(m) {

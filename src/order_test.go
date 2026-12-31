@@ -12,7 +12,7 @@ func TestOrderWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, frag := range []string{
-		"function orderedEntries()", "function entryLineLayerDef(", "function syncEntryLineLayers(", "visibleIds()",
+		"function orderedEntries()", "function entryLineLayerDef(", "function syncEntryLineLayers(", "visibleIds()", "__entryLineOrderKey",
 		"makeOrderGrip('group'", "makeOrderGrip('child'", "row.dataset.groupId !== d.groupId",
 		"function persistGroupsOrder()", "function applyOrderChange(", "savedOrder", "suppressOrderClick", "const targetId = Number(target.id)",
 		"for (const ce of orderedEntries())", "for (const e of orderedEntries())",
