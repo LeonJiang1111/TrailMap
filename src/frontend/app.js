@@ -2902,12 +2902,13 @@ const LEGEND_MAX_ITEMS = 24;
 // 图例固定在右上角顶部；右上角同时是详情面板的位置——图例可见时，
 // 详情面板堆叠整体下移让位给图例（v0.36.2：此前是图例在面板之下，方向反了）。
 // 数据随 renderSidebar 刷新（加载/显隐/样式/改名），位置随 renderInfoPanels 刷新。
+let showMapLegend = true;
 function renderMapLegend() {
   const el = document.getElementById('map-legend');
   if (!el) return;
   const panels = document.getElementById('info-panels');
   const items = legendLineItems();
-  if (!items.length) {
+  if (!showMapLegend || !items.length) {
     el.hidden = true;
     el.innerHTML = '';
     if (panels) panels.style.top = ''; // 图例隐藏时面板回到顶部
@@ -2943,6 +2944,11 @@ function renderMapLegend() {
     panels.style.top = (10 + lh + 8) + 'px';
   }
 }
+
+document.getElementById('show-legend').addEventListener('change', (ev) => {
+  showMapLegend = ev.target.checked;
+  renderMapLegend();
+});
 
 // 在导出图片右上角绘制：软件名+版本，以及每条可见线段的颜色色块与名称。
 // 用 canvas 渲染成透明底 PNG，再由 Go 端叠加到拼接图上（不依赖系统字体，中英文都可）。
