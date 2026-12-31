@@ -180,3 +180,65 @@ func TestExportSourceLabel(t *testing.T) {
 		t.Errorf("含 description 的 KML 应正常解析: %v", err)
 	}
 }
+
+func TestKMLStyleColor(t *testing.T) {
+	if got := kmlStyleColor("#1e88e5", 0.75); got != "bfe5881e" {
+		t.Errorf("颜色转换错误: %s", got)
+	}
+	if got := kmlStyleColor("#abc", 1); got != "ffccbbaa" {
+		t.Errorf("短十六进制颜色转换错误: %s", got)
+	}
+}
+
+func TestWriteKMLStyles(t *testing.T) {
+	fc := &FeatureCollection{Type: "FeatureCollection", Features: []Feature{
+		feature(geom("LineString", [][]float64{{113, 23}, {114, 24}}), map[string]any{
+			"name": "彩色线路", "_kmlLineColor": "#1e88e5", "_kmlLineWidth": 4.5, "_kmlLineOpacity": 0.75,
+		}),
+		feature(geom("Point", []float64{113.1, 23.1}), map[string]any{
+			"name": "普通点", "_kmlLabelColor": "#123456", "_kmlIconColor": "#abcdef",
+		}),
+		feature(geom("Point", []float64{113.2, 23.2}), map[string]any{
+			"name": "照片点", "photo": "/tmp/a.jpg", "_kmlLabelColor": "#123456", "_kmlIconColor": "#abcdef",
+		}),
+	}}
+	out := string(WriteKML(fc))
+	if !strings.Contains(out, "<LineStyle><color>bfe5881e</color><width>4.5</width></LineStyle>") {
+		t.Errorf("KML 未写入线路颜色/宽度: %s", out)
+	}
+	if !strings.Contains(out, "<LabelStyle><color>ff563412</color></LabelStyle>") {
+		t.Errorf("KML 未写入点位文字颜色: %s", out)
+	}
+	if !strings.Contains(out, "<IconStyle><color>ffefcdab</color></IconStyle>") {
+		t.Errorf("KML 未写入普通点位图标颜色: %s", out)
+	}
+
+	photoFC := &FeatureCollection{Type: "FeatureCollection", Features: []Feature{
+		feature(geom("Point", []float64{113.2, 23.2}), map[string]any{
+			"name": "照片点", "photo": "/tmp/a.jpg", "_kmlLabelColor": "#123456", "_kmlIconColor": "#abcdef",
+		}),
+	}}
+	photoDoc := string(WriteKMZDoc(photoFC, map[string]string{"/tmp/a.jpg": "files/a.jpg"}))
+	if !strings.Contains(photoDoc, "<IconStyle><Icon><href>files/a.jpg</href></Icon></IconStyle>") {
+		t.Errorf("KMZ 照片样式丢失: %s", photoDoc)
+	}
+	if strings.Contains(photoDoc, "<IconStyle><color>") {
+		t.Errorf("照片不应叠加点位颜色: %s", photoDoc)
+	}
+}
+
+func TestKMLStyleFrontendWiring(t *testing.T) {
+	js, err := os.ReadFile("../../frontend/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, frag := range []string{
+		"function withKmlExportStyle(f, e)",
+		"_kmlLineColor", "_kmlLineWidth", "_kmlLineOpacity", "_kmlLabelColor",
+		"e.style && e.style.iconDefaultColor ? pointTypeColor(ptype) : labelColor",
+	} {
+		if !strings.Contains(string(js), frag) {
+			t.Errorf("KML 样式前端接线缺少 %q", frag)
+		}
+	}
+}

@@ -117,6 +117,71 @@ func geomList(f Feature) []map[string]any {
 	return []map[string]any{g}
 }
 
+func kmlStyleColor(raw string, opacity float64) string {
+	s := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "#"))
+	if s == "" {
+		return ""
+	}
+	if len(s) == 3 {
+		s = string([]byte{s[0], s[0], s[1], s[1], s[2], s[2]})
+	}
+	v, err := strconv.ParseUint(s, 16, 32)
+	if err != nil || len(s) != 6 {
+		v = 0xff5722
+	}
+	if opacity <= 0 || opacity > 1 {
+		opacity = 1
+	}
+	alpha := uint64(opacity*255 + 0.5)
+	return fmt.Sprintf("%02x%02x%02x%02x", alpha, v&0xff, (v>>8)&0xff, (v>>16)&0xff)
+}
+
+func kmlStyleNumber(props map[string]any, key string, fallback float64) float64 {
+	if v, ok := props[key].(float64); ok {
+		return v
+	}
+	return fallback
+}
+
+func kmlStyleForFeature(f Feature, hrefs map[string]string) string {
+	t, _ := f.Geometry["type"].(string)
+	props := f.Properties
+	if t == "LineString" {
+		raw, _ := props["_kmlLineColor"].(string)
+		if raw == "" {
+			return ""
+		}
+		width := kmlStyleNumber(props, "_kmlLineWidth", 3)
+		return "<Style><LineStyle><color>" + kmlStyleColor(raw, kmlStyleNumber(props, "_kmlLineOpacity", 1)) +
+			"</color><width>" + strconv.FormatFloat(width, 'f', -1, 64) + "</width></LineStyle></Style>\n"
+	}
+	if t != "Point" {
+		return ""
+	}
+	var b strings.Builder
+	labelRaw, _ := props["_kmlLabelColor"].(string)
+	iconRaw, _ := props["_kmlIconColor"].(string)
+	photo, _ := props["photo"].(string)
+	href := ""
+	if hrefs != nil && photo != "" {
+		href = hrefs[photo]
+	}
+	if labelRaw == "" && iconRaw == "" && href == "" {
+		return ""
+	}
+	b.WriteString("<Style>")
+	if labelRaw != "" {
+		b.WriteString("<LabelStyle><color>" + kmlStyleColor(labelRaw, 1) + "</color></LabelStyle>")
+	}
+	if href != "" {
+		b.WriteString("<IconStyle><Icon><href>" + xmlEscape(href) + "</href></Icon></IconStyle>")
+	} else if photo == "" && iconRaw != "" {
+		b.WriteString("<IconStyle><color>" + kmlStyleColor(iconRaw, 1) + "</color></IconStyle>")
+	}
+	b.WriteString("</Style>\n")
+	return b.String()
+}
+
 // WriteKML 输出 KML 2.2。
 func WriteKML(fc *FeatureCollection) []byte {
 	return writeKML(fc, nil)
@@ -168,16 +233,10 @@ func writeKML(fc *FeatureCollection, hrefs map[string]string) []byte {
 		}
 		switch it.g["type"] {
 		case "Point":
-			if hrefs != nil {
-				if p, _ := it.f.Properties["photo"].(string); p != "" {
-					if href, ok := hrefs[p]; ok && href != "" {
-						b.WriteString("<Style><IconStyle><Icon><href>" + xmlEscape(href) +
-							"</href></Icon></IconStyle></Style>\n")
-					}
-				}
-			}
+			b.WriteString(kmlStyleForFeature(it.f, hrefs))
 			b.WriteString("<Point><coordinates>" + coordStr(toFloats(it.g["coordinates"])) + "</coordinates></Point>\n")
 		case "LineString":
+			b.WriteString(kmlStyleForFeature(it.f, nil))
 			b.WriteString("<LineString><coordinates>" + coordsStr(toFloatsList(it.g["coordinates"])) + "</coordinates></LineString>\n")
 		case "Polygon":
 			rings := toRings(it.g["coordinates"])

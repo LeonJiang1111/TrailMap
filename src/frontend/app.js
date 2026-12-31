@@ -5294,6 +5294,23 @@ document.getElementById('fmt-cancel').addEventListener('click', () => {
   fmtModal.hidden = true;
 });
 
+function withKmlExportStyle(f, e) {
+  const nf = JSON.parse(JSON.stringify(f));
+  nf.properties = nf.properties || {};
+  if (e.isMarker) {
+    const labelColor = (e.style && (e.style.labelColor || e.style.color)) || '#ff5722';
+    const rawType = typeof nf.properties.type === 'string' ? nf.properties.type : '';
+    const ptype = rawType && pointTypeDef(rawType) ? rawType : DEFAULT_PTYPE_ICON;
+    nf.properties._kmlLabelColor = labelColor;
+    nf.properties._kmlIconColor = e.style && e.style.iconDefaultColor ? pointTypeColor(ptype) : labelColor;
+  } else {
+    nf.properties._kmlLineColor = (e.style && e.style.color) || e.color || '#ff5722';
+    nf.properties._kmlLineWidth = (e.style && e.style.lineWidth) || 3;
+    nf.properties._kmlLineOpacity = e.style && e.style.lineOpacity !== undefined ? e.style.lineOpacity : 1;
+  }
+  return nf;
+}
+
 // 勾选的同组子项合并为一个 FeatureCollection：线段子项只贡献
 // LineString/MultiLineString（丢弃内部点位副本，避免与标记点位重复），
 // 标记点位子项贡献 Point 等非线 features；v1.19.0 点位范围单选为
@@ -5323,7 +5340,7 @@ function buildExportFC() {
         // 未勾选/未导出轨迹的引用一律剔除；剔除后为空按共享处理（克隆覆写，不动原始数据）。
         // 纯点位导出（文件内没有任何线段）时也剔除，避免指向不存在的轨迹。
         if (f.properties && Array.isArray(f.properties.tracks) && f.properties.tracks.length) {
-          const nf = JSON.parse(JSON.stringify(f));
+          const nf = withKmlExportStyle(f, ce);
           const tracks = [...new Set(nf.properties.tracks.filter(n => exportedNames.has(n)))];
           if (tracks.length) nf.properties.tracks = tracks;
           else delete nf.properties.tracks;
@@ -5331,7 +5348,7 @@ function buildExportFC() {
           continue;
         }
       }
-      feats.push(f);
+      feats.push(withKmlExportStyle(f, ce));
     }
   });
   return { type: 'FeatureCollection', features: feats };
@@ -5489,13 +5506,13 @@ function buildExportTracksFC() {
         if (photoPathOf(f)) photos++;
         if (!e.isMarker && rename) {
           // 克隆覆写名称，不动原始 fc
-          const nf = JSON.parse(JSON.stringify(f));
+          const nf = withKmlExportStyle(f, e);
           nf.properties = Object.assign({}, nf.properties, { name: rename });
           feats.push(nf);
         } else if (e.isMarker && f.properties && Array.isArray(f.properties.tracks) && f.properties.tracks.length) {
           // 点位归属联动（v1.14.0）：旧名映射为新名；被引用但未勾选导出的轨迹名剔除；
           // 剔除后为空则按共享处理（克隆覆写，不动原始数据）
-          const nf = JSON.parse(JSON.stringify(f));
+          const nf = withKmlExportStyle(f, e);
           const tracks = [...new Set(nf.properties.tracks
             .map(n => renameMap[n] || n)
             .filter(n => exportedNames.has(n)))];
@@ -5503,7 +5520,7 @@ function buildExportTracksFC() {
           else delete nf.properties.tracks;
           feats.push(nf);
         } else {
-          feats.push(f);
+          feats.push(withKmlExportStyle(f, ce));
         }
       }
     }
