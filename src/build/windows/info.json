@@ -1,12 +1,12 @@
 {
 	"fixed": {
-		"file_version": "0.42.4",
-		"product_version": "0.42.4"
+		"file_version": "0.42.5",
+		"product_version": "0.42.5"
 	},
 	"info": {
 		"0409": {
-			"FileVersion": "0.42.4",
-			"ProductVersion": "0.42.4",
+			"FileVersion": "0.42.5",
+			"ProductVersion": "0.42.5",
 			"CompanyName": "TrailMap",
 			"FileDescription": "越野跑线路地图",
 			"LegalCopyright": "Copyright © 2026 TrailMap contributors",

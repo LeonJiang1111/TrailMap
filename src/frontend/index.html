@@ -14,7 +14,6 @@
     <button id="btn-settings" class="btn">设置</button>
     <button id="btn-export" class="btn">导出图片</button>
     <button id="btn-export-tracks" class="btn" title="勾选全部线路子项合并导出为一个 KML/GPX/KMZ 文件">导出线路</button>
-    <button id="update-available" class="btn" title="检查更新" aria-label="检查更新">⬆️</button>
     <label class="tb-label" for="map-select">地图</label>
     <select id="map-select" class="map-select"></select>
     <label class="tb-label" for="point-labels">标记点位名称</label>
@@ -35,6 +34,7 @@
     <label class="tb-check" title="重叠/重合的线路按屏幕偏移分开显示（方向与距离在设置中调整）">
       <input type="checkbox" id="overlap-offset">线路重叠偏移
     </label>
+    <button id="update-available" class="btn" title="检查更新" aria-label="检查更新">⬆️</button>
     <input type="file" id="file-input" accept=".kml,.gpx,.kmz" multiple style="display:none">
   </header>
   <div id="main">
@@ -492,10 +492,10 @@
       <p class="hint">勾选要导出的子项（合并为一个文件；线段子项只含轨迹线、标记点位子项只含点位；线段可重命名，留空回退原名）：</p>
       <div id="export-tracks-list" class="exp-list"></div>
       <div class="panel-btns">
-        <button id="exp-kml" class="btn btn-primary">KML</button>
-        <button id="exp-gpx" class="btn btn-primary">GPX</button>
-        <button id="exp-kmz" class="btn btn-primary" title="含照片的点位导出为 KMZ（照片打包进 files/）" hidden>KMZ</button>
-        <button id="exp-cancel" class="btn">取消</button>
+        <button id="exp-kml" type="button" class="btn btn-primary">KML</button>
+        <button id="exp-gpx" type="button" class="btn btn-primary">GPX</button>
+        <button id="exp-kmz" type="button" class="btn btn-primary" title="含照片的点位导出为 KMZ（照片打包进 files/）" hidden>KMZ</button>
+        <button id="exp-cancel" type="button" class="btn">取消</button>
       </div>
       <div class="modal-resize" id="export-tracks-resize" title="拖拽调整大小"></div>
     </div>

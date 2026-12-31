@@ -5710,7 +5710,8 @@ function refreshExportTracksBtn() {
 }
 
 async function exportTracksGo(format) {
-  const { fc, photos } = buildExportTracksFC();
+  try {
+    const { fc, photos } = buildExportTracksFC();
   if (!fc.features.length) return;
   if (format !== 'kmz' && photos > 0) {
     if (!confirm(`所选点位含 ${photos} 张照片，KML/GPX 将移除照片只保留坐标，是否继续？`)) {
@@ -5722,8 +5723,7 @@ async function exportTracksGo(format) {
     setStatus('浏览器调试模式不支持导出（无 Go 绑定）', 'warn');
     return;
   }
-  try {
-    if (format === 'kmz') {
+  if (format === 'kmz') {
       const raw = await window.go.main.App.ExportKMZ('导出线路', JSON.stringify(fc));
       const r = JSON.parse(raw || '{}');
       if (r.path) {

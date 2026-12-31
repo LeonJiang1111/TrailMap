@@ -23,7 +23,10 @@ func TestExportEntryTrackWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"fmt-kml", "fmt-gpx", "fmt-kmz", "fmt-cancel"} {
+	if !strings.Contains(string(js), "async function exportTracksGo(format) {\n  try {") {
+		t.Error("顶栏导出线路全过程应包含异常捕获")
+	}
+	for _, id := range []string{"fmt-kml", "fmt-gpx", "fmt-kmz", "fmt-cancel", "exp-kml", "exp-gpx", "exp-kmz", "exp-cancel"} {
 		if !strings.Contains(string(html), `id="`+id+`" type="button"`) {
 			t.Errorf("导出按钮 %s 应显式声明 type=button", id)
 		}
